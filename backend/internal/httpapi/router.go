@@ -3,6 +3,7 @@ package httpapi
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -21,16 +22,29 @@ type Pinger interface {
 type Deps struct {
 	DB      Pinger
 	Version string
+	Logger  *slog.Logger // optional; defaults to slog.Default()
 }
 
 // NewRouter builds the HTTP handler tree.
 func NewRouter(d Deps) http.Handler {
+	if d.Logger == nil {
+		d.Logger = slog.Default()
+	}
+
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
 	r.Use(middleware.RealIP)
-	r.Use(middleware.Logger)
-	r.Use(middleware.Recoverer)
+	r.Use(requestLogger(d.Logger))
+	r.Use(recoverer(d.Logger))
 	r.Use(middleware.Timeout(30 * time.Second))
+
+	// Unknown routes / methods answer in the same JSON error shape as everything else.
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusNotFound, "not_found", "no route for "+r.Method+" "+r.URL.Path)
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", r.Method+" is not allowed on "+r.URL.Path)
+	})
 
 	// Liveness probe: is the process alive? Never touches dependencies.
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {

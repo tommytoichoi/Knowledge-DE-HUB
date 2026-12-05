@@ -1,7 +1,11 @@
 # Roles & access
 
 > Status (2026-11-27): routing, guards and layouts are done in the frontend with a **mock
-> sign-in**. What each role can do inside its area is not defined yet.
+> sign-in**.
+>
+> **Planned change (2026-12-04):** guests will read a **preview** of each book (first 1/3) — three
+> reading tiers guest / member / plan, enforced by the API → [ADR-0004](adr/0004-reading-access-tiers.md),
+> tickets ACC-01…03 in [feature-tickets.md](feature-tickets.md). Until then the table below is what runs.
 
 ## Audiences
 

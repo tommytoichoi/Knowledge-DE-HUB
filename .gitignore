@@ -28,3 +28,6 @@ Thumbs.db
 
 # Obsidian (if content/ is opened as a vault)
 .obsidian/
+
+# air hot-reload build output
+backend/tmp/

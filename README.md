@@ -13,7 +13,10 @@ tech is part of the learning.
 | Content | Markdown in [`content/`](content/) |
 
 Read more: [architecture](docs/architecture.md) · [roadmap](docs/roadmap.md) ·
-[decisions (ADRs)](docs/adr/)
+[decisions (ADRs)](docs/adr/) · [backend tickets](docs/backend-tickets.md) ·
+[feature tickets](docs/feature-tickets.md)
+
+> 🏃 **Forgot how to run it? → [docs/how-to-run.md](docs/how-to-run.md)** (step by step, troubleshooting)
 
 ## Prerequisites
 

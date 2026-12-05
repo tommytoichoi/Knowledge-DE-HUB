@@ -159,3 +159,343 @@
     @apply rounded-2xl border bg-card text-card-foreground shadow-[0_1px_2px_rgb(43_36_32/0.05),0_4px_12px_rgb(43_36_32/0.05)];
   }
 }
+
+/* ───────────────────────────── Reader v2 (RDR-01/02/05) ─────────────────────────────
+ * Unlayered on purpose: these rules must beat the typography plugin's `.prose` defaults.
+ * Reading themes set `html[data-reader-theme]` (+ the `.dark` class for Night/Focus) while
+ * the reader is open, so popovers rendered in portals pick up the same colours.
+ */
+html[data-reader-theme] {
+  --desk: #e7dfcf;
+  --paper: #fdfaf4;
+  --paper-edge: #ddd1bc;
+  --gutter: rgb(70 48 24 / 0.16);
+  --gloss: rgb(255 255 255 / 0.32);
+  --shade-ink: 24 14 6;
+}
+html[data-reader-theme='sepia'] {
+  --background: #ede2c9;
+  --foreground: #3a2c1e;           /* 11.6:1 on paper */
+  --card: #f6ecd7;
+  --card-foreground: #3a2c1e;
+  --popover: #f6ecd7;
+  --popover-foreground: #3a2c1e;
+  --secondary: #e6d8bb;
+  --secondary-foreground: #3a2c1e;
+  --muted: #e9dcc0;
+  --muted-foreground: #6b5440;     /* 5.9:1 on paper */
+  --accent: #e5e0d2;
+  --accent-foreground: #1e3a8a;
+  --border: #d9c7a4;
+  --input: #d9c7a4;
+  --desk: #ddcdae;
+  --paper: #f6ecd7;
+  --paper-edge: #d3bf98;
+  --gutter: rgb(90 60 20 / 0.18);
+}
+html[data-reader-theme='night'],
+html[data-reader-theme='focus'] {
+  --desk: #0f0c0a;
+  --paper: #1d1814;
+  --paper-edge: #3a3129;
+  --gutter: rgb(0 0 0 / 0.5);
+  --gloss: rgb(255 255 255 / 0.07);
+  --shade-ink: 0 0 0;
+}
+html[data-reader-theme='focus'] {
+  --background: #0b0908;
+  --desk: #060505;
+  --paper: #1b1612;
+}
+
+/* Focus: everything but the text column fades back until you reach for it. */
+html[data-reader-theme='focus'] .reader-chrome {
+  opacity: 0.3;
+  transition: opacity 0.35s ease;
+}
+html[data-reader-theme='focus'] .reader-chrome:hover,
+html[data-reader-theme='focus'] .reader-chrome:focus-within {
+  opacity: 1;
+}
+html[data-reader-theme='focus'] .reader-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 60% 70% at 50% 50%, transparent 55%, rgb(0 0 0 / 0.55));
+}
+
+/* Reader typography: one source for the measuring column, the pages and scroll mode. */
+.reader-prose.prose {
+  font-family: var(--reader-font, var(--font-sans));
+  font-size: var(--reader-font-size, 18px);
+  line-height: var(--reader-leading, 1.7);
+  color: var(--foreground);
+  --tw-prose-body: var(--foreground);
+  --tw-prose-headings: var(--foreground);
+  --tw-prose-lead: var(--muted-foreground);
+  --tw-prose-links: var(--primary);
+  --tw-prose-bold: var(--foreground);
+  --tw-prose-counters: var(--muted-foreground);
+  --tw-prose-bullets: var(--muted-foreground);
+  --tw-prose-hr: var(--border);
+  --tw-prose-quotes: var(--foreground);
+  --tw-prose-quote-borders: var(--primary);
+  --tw-prose-captions: var(--muted-foreground);
+  --tw-prose-code: var(--foreground);
+  --tw-prose-pre-code: #e7e5e4;
+  --tw-prose-pre-bg: #1c1917;
+  --tw-prose-th-borders: var(--border);
+  --tw-prose-td-borders: var(--border);
+}
+.reader-prose .reader-dropcap {
+  display: flow-root;
+}
+.reader-prose .reader-dropcap::first-letter {
+  float: left;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: 3.4em;
+  line-height: 0.8;
+  margin: 0.07em 0.1em 0 -0.02em;
+  color: var(--primary);
+}
+.reader-opener {
+  padding-top: 0.3em;
+}
+.reader-ornament {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  margin: 1.2em 0 1.5em;
+  color: var(--muted-foreground);
+}
+.reader-ornament span {
+  height: 1px;
+  flex: 1;
+  background: var(--border);
+}
+.reader-ornament i {
+  width: 0.4em;
+  height: 0.4em;
+  transform: rotate(45deg);
+  border: 1px solid currentColor;
+}
+
+.reader-measure {
+  position: absolute;
+  top: 0;
+  left: -40000px;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+/* The desk the book lies on */
+.reader-stage {
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 45%, color-mix(in oklab, var(--desk) 70%, var(--paper)) 0%, transparent 70%),
+    var(--desk);
+}
+
+.reader-book::before {
+  content: '';
+  position: absolute;
+  inset: 10px 6px -6px;
+  border-radius: 14px;
+  box-shadow: 0 34px 60px -28px rgb(0 0 0 / 0.55), 0 12px 24px -14px rgb(0 0 0 / 0.3);
+  pointer-events: none;
+}
+
+/* Static pages + page-stack thickness on the outer edges */
+.reader-static {
+  --stack: 0;
+}
+.reader-static[data-stack='1'] { --stack: 1; }
+.reader-static[data-stack='2'] { --stack: 2; }
+.reader-static[data-stack='3'] { --stack: 3; }
+.reader-static[data-stack='4'] { --stack: 4; }
+.reader-static[data-stack='5'] { --stack: 5; }
+.reader-static[data-stack='6'] { --stack: 6; }
+.reader-static[data-side='left'] {
+  border-radius: 10px 2px 2px 10px;
+  box-shadow:
+    calc(var(--stack) * -0.6px) 1px 0 var(--paper),
+    calc(var(--stack) * -0.6px - 1px) 1px 0 var(--paper-edge),
+    calc(var(--stack) * -1.2px - 1px) 2px 0 var(--paper),
+    calc(var(--stack) * -1.2px - 2px) 2px 0 var(--paper-edge);
+}
+.reader-static[data-side='right'] {
+  border-radius: 2px 10px 10px 2px;
+  box-shadow:
+    calc(var(--stack) * 0.6px) 1px 0 var(--paper),
+    calc(var(--stack) * 0.6px + 1px) 1px 0 var(--paper-edge),
+    calc(var(--stack) * 1.2px + 1px) 2px 0 var(--paper),
+    calc(var(--stack) * 1.2px + 2px) 2px 0 var(--paper-edge);
+}
+.reader-static[data-side='single'] {
+  border-radius: 8px;
+  box-shadow:
+    calc(var(--stack) * 0.6px) 1px 0 var(--paper),
+    calc(var(--stack) * 0.6px + 1px) 1px 0 var(--paper-edge);
+}
+
+/* A page */
+.reader-page {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--paper);
+  color: var(--foreground);
+}
+.reader-page-left {
+  border-radius: 10px 2px 2px 10px;
+  background-image:
+    linear-gradient(to left, var(--gutter), transparent 10%),
+    linear-gradient(to right, rgb(var(--shade-ink) / 0.05), transparent 4%);
+}
+.reader-page-right {
+  border-radius: 2px 10px 10px 2px;
+  background-image:
+    linear-gradient(to right, var(--gutter), transparent 10%),
+    linear-gradient(to left, rgb(var(--shade-ink) / 0.05), transparent 4%);
+}
+.reader-page-single {
+  border-radius: 8px;
+  background-image: linear-gradient(to right, rgb(var(--shade-ink) / 0.07), transparent 3%);
+}
+.reader-page-back {
+  background-color: color-mix(in oklab, var(--paper) 94%, rgb(var(--shade-ink)));
+}
+.reader-endpaper {
+  background-image: none;
+}
+.reader-endpaper-pattern {
+  position: absolute;
+  inset: 0;
+  opacity: 0.13;
+  background-image: radial-gradient(currentColor 1px, transparent 1.4px);
+  background-size: 14px 14px;
+}
+.reader-running-head,
+.reader-folio {
+  position: absolute;
+  margin: 0;
+  font-family: var(--font-mono);
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.reader-running-head {
+  top: 18px;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+.reader-folio {
+  bottom: 16px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A turning leaf: chain of segments that bend (see flip-book.tsx) */
+.reader-leaf {
+  position: absolute;
+  top: 0;
+  pointer-events: none;
+}
+.reader-seg {
+  position: absolute;
+  top: 0;
+  transform-style: preserve-3d;
+  transform-origin: 0 50%;
+  will-change: transform;
+}
+.reader-face {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+.reader-face-back {
+  transform: rotateY(180deg);
+}
+.reader-shade,
+.reader-gloss {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity; /* own layer: changing it must not repaint the page text */
+}
+.reader-shade-l {
+  background: linear-gradient(90deg, rgb(var(--shade-ink)), rgb(var(--shade-ink) / 0));
+}
+.reader-shade-r {
+  background: linear-gradient(270deg, rgb(var(--shade-ink)), rgb(var(--shade-ink) / 0));
+}
+.reader-gloss {
+  right: auto;
+  width: 60%;
+  background: linear-gradient(90deg, var(--gloss), transparent);
+}
+.reader-cast-clip {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+.reader-cast {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 90px;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+.reader-cast-r {
+  left: 0;
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.34), rgb(0 0 0 / 0.12) 35%, transparent);
+}
+.reader-cast-l {
+  right: 0;
+  transform-origin: 100% 50%;
+  background: linear-gradient(270deg, rgb(0 0 0 / 0.34), rgb(0 0 0 / 0.12) 35%, transparent);
+}
+
+/* Page-edge hot zones: click or drag to turn (mouse); the corner lifts on hover */
+.reader-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 9000;
+}
+.reader-zone[data-active] {
+  cursor: grab;
+}
+.reader-zone[data-active]:active {
+  cursor: grabbing;
+}
+
+.reader-fade {
+  animation: reader-fade 0.28s ease both;
+}
+@keyframes reader-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.reader-range {
+  accent-color: var(--primary);
+  height: 1.5rem;
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-reader-theme='focus'] .reader-chrome {
+    transition: none;
+  }
+}

@@ -1,9 +1,18 @@
-# Multi-stage build (build nhiều giai đoạn):
-#   stage 1 has the full Go toolchain and compiles the binary,
-#   stage 2 is a tiny image that only contains that binary.
-# Result: a small, secure image (~15 MB instead of ~300 MB) — no Go needed on your machine.
+# Multi-stage build (build nhiều giai đoạn) — three targets:
+#   dev      Go toolchain + air hot reload; source is mounted from your machine (compose profile "dev")
+#   build    compiles the binaries
+#   runtime  tiny image with only the binaries (default target; compose profile "api", production)
+# No Go needed on your machine for any of them.
 
-# ---------- Stage 1: build ----------
+# ---------- dev: hot reload ----------
+FROM golang:1.27-alpine AS dev
+WORKDIR /src
+RUN go install github.com/air-verse/air@v1.67.4
+COPY go.mod go.sum ./
+RUN go mod download
+CMD ["air", "-c", ".air.toml"]
+
+# ---------- build ----------
 FROM golang:1.27-alpine AS build
 WORKDIR /src
 
@@ -14,13 +23,15 @@ RUN go mod download
 
 COPY . .
 ARG VERSION=dev
-# CGO_ENABLED=0 -> fully static binary that runs on a minimal image.
-# (Will need to change when DuckDB (cgo) is added in Phase 2.)
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/api ./cmd/api
+# CGO_ENABLED=0 -> fully static binaries that run on a minimal image.
+# (Will need to change when DuckDB (cgo) is added — ticket ANA-02.)
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/api ./cmd/api \
+ && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/migrate ./cmd/migrate
 
-# ---------- Stage 2: run ----------
-FROM gcr.io/distroless/static-debian12:nonroot
+# ---------- runtime ----------
+FROM gcr.io/distroless/static-debian12:nonroot AS runtime
 COPY --from=build /out/api /api
+COPY --from=build /out/migrate /migrate
 EXPOSE 8080
 USER nonroot:nonroot
 ENTRYPOINT ["/api"]

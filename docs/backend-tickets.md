@@ -1,15 +1,16 @@
 # Backend tickets (Go API)
 
-> Drafted 2026-11-27 · this file **is** the tracker — tick a box when a ticket is done.
+> Drafted 2026-11-27 · this file **is** the tracker for the backend foundation — tick a box when done.
+> Product features (book CRUD, reader v2, plans, reviews, dashboard) → [feature-tickets.md](feature-tickets.md).
 > Written for someone **new to Go**: every ticket lists the Go concepts you will meet.
 
 ## Progress
 
 - [x] BE-00 ADR-0003: Postgres owns the content
-- [ ] BE-01 Dev loop: hot reload in Docker
-- [ ] BE-02 HTTP conventions
-- [ ] BE-03 Database migrations
-- [ ] BE-04 Schema v1
+- [x] BE-01 Dev loop: hot reload in Docker (reload ≈ 5–12 s; first start ≈ 1 min)
+- [x] BE-02 HTTP conventions
+- [x] BE-03 Database migrations
+- [x] BE-04 Schema v1
 - [ ] BE-05 Data access with sqlc
 - [ ] BE-06 Passwords + first admin
 - [ ] BE-07 Sessions
@@ -19,7 +20,7 @@
 - [ ] BE-11 Content import: cmd/ingest
 - [ ] BE-12 Read API (users)
 - [ ] BE-13 Frontend: shelf + reader from the API
-- [ ] BE-14 Admin: content management
+- [ ] ~~BE-14 Admin: content management~~ → moved to [CNT-01](feature-tickets.md)
 - [ ] BE-15 Admin: user management
 - [ ] BE-16 Admin: monitoring v1
 - [ ] BE-17 Tests & CI
@@ -190,6 +191,8 @@ for the cleanup job.
 
 ### BE-08 · Auth endpoints · M
 
+> Self sign-up and Google sign-in follow right after: [ACCT-01, ACCT-02](feature-tickets.md).
+
 | Method | Path | Result |
 |---|---|---|
 | `POST` | `/api/v1/auth/login` | `{email, password}` → `200 {id, name, role}` + cookie · `401` |
@@ -239,13 +242,16 @@ sign out. Nothing else in the frontend changes.
 
 ### BE-12 · Read API (users) · M
 
+> 2026-12-04: guests may read a preview ([ADR-0004](adr/0004-reading-access-tiers.md)). Build these endpoints for
+> members first; [ACC-02](feature-tickets.md) then opens them to guests and trims locked content.
+
 | Method | Path | Returns |
 |---|---|---|
 | `GET` | `/api/v1/books` | published books + chapter counts |
 | `GET` | `/api/v1/books/{slug}` | book + chapter list (title, slug, written?) |
 | `GET` | `/api/v1/books/{slug}/chapters/{chapterSlug}` | chapter with Markdown body |
 
-Only `published` content; user role only (BE-09).
+Only `published` content. Signed-in users first (BE-09); guest access and trimming come with ACC-02.
 **Done when.** Endpoints + tests; 404 for unknown or draft content.
 **Go concepts.** chi URL params, response DTOs (kiểu dữ liệu riêng cho API, tách khỏi struct DB).
 
@@ -260,7 +266,7 @@ states; delete `src/data/content.ts`, the `@content` alias and the mock `books.t
 
 ## M3 — Admin
 
-### BE-14 · Admin: content management · L
+### BE-14 · Admin: content management · L · ➡️ superseded by CNT-01…CNT-05 in [feature-tickets.md](feature-tickets.md)
 
 **Endpoints** under `/api/v1/admin`: books and chapters — list (including drafts), create, update,
 delete, reorder, publish/unpublish.

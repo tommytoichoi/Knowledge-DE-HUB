@@ -1,0 +1,295 @@
+# Feature tickets (v1)
+
+> Drafted 2026-12-04 · this file is the tracker for **product features** — tick a box when done.
+> Foundation work (Go API skeleton, auth, schema) lives in [backend-tickets.md](backend-tickets.md);
+> most features below need its **M1 (sign-in)** and **M2 (read API)** first.
+
+## Decisions behind these tickets (2026-12-04)
+
+| Topic | Decision |
+|---|---|
+| Reading access | 3 tiers — guest preview (first **1/3**) / member / plan — **enforced by the API** → [ADR-0004](adr/0004-reading-access-tiers.md) |
+| Selling | No sales yet. Plans exist with **mock** upgrades (no real payment). "Best-selling" = **most-read** for now |
+| Reviews | ⭐ 1–5 + a short review; admins can hide reviews |
+| Accounts | Self sign-up with email + password, **plus Google sign-in** |
+| Positions | Bookmarks, highlights and notes point at **content anchors** (chapter + block + offset), never at page numbers — pages change with font size and screen |
+| Analytics | Events land in Postgres (OLTP), a sync job copies them to DuckDB (OLAP), the admin dashboard queries DuckDB → [ADR-0001](adr/0001-postgres-oltp-duckdb-olap.md) |
+| Plan templates | Placeholder **Free / Pro** until your templates arrive |
+
+## Progress
+
+**F1 · Admins publish books** (needs backend M1 + M2)
+- [ ] CNT-01 Books & chapters admin API
+- [ ] CNT-02 Admin content screens
+- [ ] CNT-03 Cover designer + image upload
+- [ ] CNT-04 Chapter editor
+- [ ] CNT-05 Chapter revisions (history & restore)
+
+**F2 · Reader v2** (RDR-01, 02, 05 can start **now**, frontend only)
+- [x] RDR-01 Pagination engine + content anchors
+- [x] RDR-02 Page-flip animation + sequential TOC jumps
+- [ ] RDR-03 Bookmark ribbon
+- [ ] RDR-04 Highlights & notes
+- [ ] RDR-05 Reading settings (themes, fonts)
+- [ ] RDR-06 Reading progress & "continue reading"
+
+**F3 · Open to the world**
+- [ ] ACCT-01 Self sign-up (email + password)
+- [ ] ACCT-02 Sign in with Google
+- [ ] ACC-01 Access model in the database
+- [ ] ACC-02 Enforce access in the read API
+- [ ] ACC-03 Guest browsing + paywall UI
+- [ ] PLN-01 Plans catalog + assignments
+- [ ] PLN-02 Plans page + mock upgrade
+
+**F4 · Library & reviews**
+- [ ] LIB-01 My library & collections
+- [ ] RVW-01 Ratings & reviews
+- [ ] RVW-02 Review moderation
+
+**F5 · Insights (admin dashboard)**
+- [ ] ANA-01 Reading events
+- [ ] ANA-02 Postgres → DuckDB sync (star schema)
+- [ ] ANA-03 Dashboard API
+- [ ] ANA-04 Dashboard UI
+
+```
+backend M1 ─┬─ ACCT-01 ─ ACCT-02
+            ├─ M2 ─┬─ CNT-01 ─ CNT-02 ─ CNT-03 ─ CNT-04 ─ CNT-05            (F1)
+            │      ├─ ACC-01 ─ ACC-02 ─ ACC-03 ;  PLN-01 ─ PLN-02            (F3)
+            │      └─ RDR-03 · RDR-04 · RDR-06 · LIB-01 · RVW-01 ─ RVW-02    (F2/F4)
+            └─ ANA-01 (needs RDR-06) ─ ANA-02 ─ ANA-03 ─ ANA-04             (F5)
+now (FE only): RDR-01 ─ RDR-02 ;  RDR-05
+```
+
+Sizes: **S** ≈ an evening · **M** ≈ 2–3 evenings · **L** ≈ a week of evenings.
+Area: **BE** = Go API · **FE** = React · **BE+FE** = both.
+
+---
+
+## F1 — Admins publish books
+
+### CNT-01 · Books & chapters admin API · M · BE
+Replaces backend ticket BE-14. Under `/api/v1/admin` (admin only):
+- Books: list (incl. drafts), get, create, update, delete (needs `?confirm=true`), reorder, publish / unpublish.
+- Chapters: same, scoped to a book; `access_level` (`preview|member|plan`), `position`, `status`.
+- Validation: slug lowercase-kebab and unique, required fields, `preview_ratio` between 0 and 1.
+- Optimistic locking: clients send `updated_at`; a stale write gets `409` (hai admin không ghi đè nhau).
+- Every write → `audit_log`.
+
+**Done when** CRUD + reorder work with table-driven tests, including the 409 case.
+**Learn (Go)** `PATCH` with pointer fields (only update what was sent), transactions, `errors.Is` for 404/409.
+
+### CNT-02 · Admin content screens · M · FE
+- `/admin/books`: table (cover thumbnail, title, chapters, status, updated), search, "New book".
+- `/admin/books/:slug`: tabs **Details · Cover · Chapters**; delete with a typed confirmation.
+- TanStack Query mutations with optimistic updates; toast on save; unsaved-changes guard.
+
+**Done when** an admin can create a book, add chapters and publish it without touching the database.
+
+### CNT-03 · Cover designer + image upload · M · BE+FE
+- Fields: cover colour, text colour, eyebrow, subtitle, spine width, height, tilt, optional cover image.
+- **Live preview** using the real 3D book component from the shelf (what you see = what users see).
+- Upload: images go to object storage — **MinIO** in `docker-compose.yml` (S3-compatible, so the same
+  code works with AWS S3 later). Validate type (`png/jpg/webp`) and size (≤ 2 MB); the API returns a URL.
+- Contrast check: warn when text/cover contrast is below 4.5:1.
+
+**Done when** changing the cover in admin changes the book on the shelf after refresh.
+**Learn (Go)** multipart uploads, `io.LimitReader`, the S3 SDK (`aws-sdk-go-v2` or `minio-go`).
+
+### CNT-04 · Chapter editor · L · FE (+BE autosave)
+- Markdown editor (**CodeMirror 6**) with a live preview rendered by the reader's own `Markdown` component.
+- Toolbar: headings, bold, code block, table, link, image (uses CNT-03 upload).
+- Autosave a draft every few seconds (`PATCH`), "Publish" button, word count, reading-time estimate.
+- Drag to reorder chapters; set `access_level` per chapter and `preview_ratio` per book.
+
+**Done when** a chapter can be written, previewed, saved as draft and published from the browser.
+
+### CNT-05 · Chapter revisions · S · BE+FE
+Git no longer keeps history ([ADR-0003](adr/0003-postgres-owns-content.md)), so the app does:
+`chapter_revisions (chapter_id, body_md, title, author_id, created_at)` written on publish; admin can
+view a diff and restore a revision.
+
+**Done when** restoring an old revision brings back its text and records who did it.
+
+---
+
+## F2 — Reader v2
+
+### RDR-01 · Pagination engine + content anchors · L · FE
+- Split a chapter into **pages** that fit the reading area: two-page spread on wide screens, one page
+  on narrow ones. Measure real DOM height in a hidden container; re-paginate on resize and when
+  reading settings change (RDR-05).
+- Give every block (paragraph, heading, code, table) a stable `block id`. A **content anchor** =
+  `chapter + block id + character offset`. Provide `anchorToPage()` and `pageToAnchor()`.
+- Code blocks and tables never split mid-way unless taller than a page.
+
+**Done when** the same anchor lands on the right page at any window size or font size.
+
+### RDR-02 · Page-flip animation + sequential TOC jumps · L · FE
+- A page turns like paper (3D curl / fold with shadow), by click, drag/swipe, or ← → keys.
+  Evaluate a library (e.g. StPageFlip) vs. own CSS 3D implementation — pick what keeps 60 fps.
+- **TOC jump**: choosing a chapter 10 pages away flips the pages **one after another in order**, getting
+  faster as it goes (ease-in), total ≤ ~1.5 s. Far jumps (e.g. > 20 pages) riffle quickly through a
+  stack, then slow down for the last few pages.
+- `prefers-reduced-motion`: cross-fade instead of flipping.
+
+**Done when** jumping across chapters plays the ordered flip and lands on the right page; no jank on a laptop.
+
+### RDR-03 · Bookmark ribbon · M · FE+BE
+- A fabric ribbon hangs from the top of the book. Drag it onto the current page (or click "place") to
+  mark it; click the ribbon later and the book **flips to that page** (RDR-02).
+- One ribbon per user per book, stored as a content anchor: `PUT /api/v1/me/books/{slug}/bookmark`.
+- Guests: "Sign in to keep your place".
+
+**Done when** placing the ribbon, closing the browser and clicking it again opens the same passage.
+
+### RDR-04 · Highlights & notes · L · FE+BE
+- Select text → small toolbar: highlight colour (4), add note, copy. Notes panel lists them by chapter;
+  click one to jump there.
+- Stored as `annotations (user_id, chapter_id, start_anchor, end_anchor, quote, color, note, timestamps)`.
+  `quote` lets the UI re-attach a highlight if the admin edits the chapter later.
+- API: `GET/POST/PATCH/DELETE /api/v1/me/annotations`.
+
+**Done when** highlights survive reload, window resize and a small edit to the chapter text.
+
+### RDR-05 · Reading settings · M · FE (+BE persist)
+- Themes: **Day**, **Sepia**, **Night**, **Focus** (dims everything except the text column).
+- Font: serif / sans / mono, size, line height, margins. Live preview; re-paginates (RDR-01).
+- Saved to `localStorage` immediately; for signed-in users also `PUT /api/v1/me/settings`.
+
+**Done when** settings apply instantly and follow the user to another browser after sign-in.
+
+### RDR-06 · Reading progress & "continue reading" · M · BE+FE
+- Save the last anchor + percent per book while reading (debounced).
+- `/me` and the shelf show **Continue reading** with a progress bar.
+- Emits reading events for analytics (ANA-01).
+
+**Done when** opening a half-read book resumes at the last passage.
+
+---
+
+## F3 — Open to the world
+
+### ACCT-01 · Self sign-up · M · BE+FE
+- `POST /api/v1/auth/signup {email, name, password}` → role `user`, plan **Free**, signed in at once.
+- Password rules (≥ 10 chars, not in a small common-passwords list), email unique (case-insensitive),
+  rate-limited; same error style as login.
+- FE: `/signup` page, link from `/login`. (Email verification and "forgot password" come later.)
+
+**Done when** a new visitor can create an account and land on the shelf.
+**Learn (Go)** input validation, `citext`, reusing BE-06/BE-07 (bcrypt, sessions).
+
+### ACCT-02 · Sign in with Google · L · BE+FE
+- OAuth 2.0 / OpenID Connect: `/api/v1/auth/google/start` → Google → `/api/v1/auth/google/callback`.
+  Use `state` + PKCE, verify the ID token (`github.com/coreos/go-oidc` + `golang.org/x/oauth2`).
+- `user_identities (user_id, provider, subject)`; first Google sign-in creates the user, or links to an
+  existing account **only** when Google says the email is verified.
+- **Your action:** create an OAuth client in Google Cloud Console (redirect URI for localhost + prod)
+  and put the client ID/secret in `.env` — never commit them.
+
+**Done when** "Continue with Google" works locally and creates/links the account correctly.
+**Learn (Go)** OAuth redirects, cookies for `state`, JWT/ID-token verification.
+
+### ACC-01 · Access model in the database · S · BE
+Migration: `books.preview_ratio numeric DEFAULT 0.33`, `chapters.access_level` (`preview|member|plan`,
+default `member`), and `plans.grants_plan_content bool` (from PLN-01). Seed sensible defaults.
+
+**Done when** the migration applies and existing content is readable by members as before.
+
+### ACC-02 · Enforce access in the read API · M · BE
+- Read endpoints accept guests. Compute the reader's tier (guest / member / plan) per request.
+- Guests get the first `preview_ratio` of the book's words, cut at a paragraph boundary (never inside
+  a code block or table), plus `preview` chapters.
+- Locked content is **not sent**; responses carry `access: { locked, reason: "sign_in" | "upgrade", plan }`.
+
+**Done when** tests prove each tier gets exactly what [ADR-0004](adr/0004-reading-access-tiers.md) says — and
+nothing locked appears in any response body.
+
+### ACC-03 · Guest browsing + paywall UI · M · FE
+- Route guards: shelf and reader open to guests again; `/me` still needs an account; admins still only `/admin`.
+- Lock icons in the table of contents; at the cut, the text fades out into a gate card:
+  "Sign in to keep reading" or "Upgrade to Pro".
+- Update [roles.md](roles.md).
+
+**Done when** a guest can read the preview and hits the right gate.
+
+### PLN-01 · Plans catalog + assignments · M · BE
+- `plans (code, name, price_label, perks jsonb, rank, grants_plan_content, is_active)` and
+  `user_plans (user_id, plan_id, started_at, ends_at, source: 'signup'|'admin'|'mock_upgrade')`.
+- Seed **Free** and **Pro** placeholders — replace with your templates when they arrive.
+- Admin: list plans, change a user's plan (audit-logged).
+
+**Done when** every user has exactly one active plan and admins can change it.
+
+### PLN-02 · Plans page + mock upgrade · S · FE+BE
+`/plans` comparison cards (bento). "Upgrade" calls `POST /api/v1/me/plan` with source `mock_upgrade`
+— clearly labelled **demo, no payment**. Plan badge in the account menu.
+
+**Done when** upgrading unlocks `plan` chapters immediately.
+
+---
+
+## F4 — Library & reviews
+
+### LIB-01 · My library & collections · M · BE+FE
+- Favourite a book (♥) from the shelf or reader; create named collections ("Spark deep dive").
+- `/me` becomes the workspace: Continue reading (RDR-06), Favourites, Collections, My highlights (RDR-04).
+- Tables `favorites (user_id, book_id)`, `collections`, `collection_books (collection_id, book_id, position)`.
+
+**Done when** a user can build their own shelf and it persists across devices.
+
+### RVW-01 · Ratings & reviews · M · BE+FE
+- One review per user per book: ⭐ 1–5 + optional text (≤ 1,000 chars); edit/delete your own.
+  Only users who opened the book can review.
+- Book pages show average rating and count; a reviews list with newest/most helpful sort.
+
+**Done when** ratings update the book's average and appear for other users.
+
+### RVW-02 · Review moderation · S · BE+FE
+Admin: list reviews (filter by book, rating, reported), hide/unhide with a reason (audit-logged).
+Hidden reviews don't count in averages.
+
+---
+
+## F5 — Insights (admin dashboard)
+
+### ANA-01 · Reading events · M · BE+FE
+- `reading_events (id, user_id NULL for guests, anon_id, book_id, chapter_id, kind: open|page|complete,
+  seconds, created_at)`. The reader sends small batches (`POST /api/v1/events`), at most every 30 s.
+- No content or personal text in events.
+
+**Done when** reading a chapter produces sensible events; batching survives page close (`sendBeacon`).
+
+### ANA-02 · Postgres → DuckDB sync (star schema) · M · BE
+- `cmd/sync` (and a scheduled job inside the API later): DuckDB's `postgres` extension `ATTACH`es the
+  database and copies new rows incrementally (by `id` / `created_at`).
+- Model it as a **star schema** (lược đồ hình sao): `fact_reading`, `fact_review`, `dim_user`, `dim_book`,
+  `dim_date` — the OLAP side of [OLTP vs OLAP](../content/oltp-vs-olap.md).
+- The Go DuckDB driver needs **cgo**: switch the Docker build stage to a cgo toolchain and the runtime
+  image to one with libc (see [architecture.md](architecture.md) → Known constraints).
+
+**Done when** running the sync twice adds nothing new; counts match Postgres.
+**Learn** cgo in Docker, incremental loads, dimensional modelling.
+
+### ANA-03 · Dashboard API · M · BE
+`GET /api/v1/admin/insights?from&to` →
+- **Most-read books** ("best-selling" for now) and **top readers** (by minutes / chapters completed);
+- **Best / worst rated** books (only books with ≥ 5 reviews, so one 5⭐ review doesn't win);
+- plan distribution, sign-ups and active readers over time.
+
+**Done when** numbers match hand-written SQL checks on a seeded dataset.
+
+### ANA-04 · Dashboard UI · M · FE
+`/admin/insights`: KPI tiles, trend charts, top-10 tables, period picker; same bento style. Build the
+charts following the **dataviz** guidance (accessible colours in both themes).
+
+**Done when** an admin can answer "which book is read most this month?" in one glance.
+
+---
+
+## Still open
+
+- Plan templates (names, prices, perks) — **you will provide**; PLN-01 seeds placeholders until then.
+- Email features (verification, password reset) — need an email provider; not planned yet.
+- Search across books — not requested yet.

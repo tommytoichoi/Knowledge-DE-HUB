@@ -50,13 +50,76 @@ flowchart LR
 
 This mirrors a real data platform in miniature: **source system (OLTP) → pipeline → warehouse (OLAP)**.
 
+## Database schema (v1)
+
+Migration [`backend/migrations/00001_init.sql`](../backend/migrations/00001_init.sql) (ticket BE-04).
+Normalised OLTP tables; `updated_at` is maintained by a trigger.
+
+```mermaid
+erDiagram
+    users ||--o{ sessions : "signs in with"
+    users |o--o{ audit_log : "acts in"
+    books ||--o{ chapters : contains
+
+    users {
+        uuid id PK
+        citext email UK
+        text name
+        text password_hash "NULL = Google-only (ACCT-02)"
+        text role "admin | user"
+        bool is_active
+        timestamptz last_login_at
+    }
+    sessions {
+        uuid id PK
+        uuid user_id FK
+        bytea token_hash UK "SHA-256 of the cookie token"
+        timestamptz expires_at
+        inet ip
+    }
+    books {
+        uuid id PK
+        text slug UK
+        text title
+        text cover_color "#RRGGBB"
+        smallint spine_width
+        smallint height
+        int position UK "deferrable"
+        text status "draft | published"
+    }
+    chapters {
+        uuid id PK
+        uuid book_id FK
+        text slug UK
+        text title
+        text_array tags
+        text body_md
+        int position "unique per book, deferrable"
+        text status "draft | published"
+    }
+    audit_log {
+        bigint id PK
+        uuid actor_id FK "SET NULL on user delete"
+        text action "e.g. book.create"
+        text entity
+        jsonb details
+    }
+```
+
+- **Sessions** store only a hash of the cookie token, so a database leak can't be replayed as logins.
+- **Positions** are `UNIQUE … DEFERRABLE`: two books or chapters can swap places inside one transaction.
+- **audit_log** replaces `git log` as content history ([ADR-0003](adr/0003-postgres-owns-content.md)).
+- Later migrations add access tiers (ACC-01), plans (PLN-01) and reading data (RDR / ANA tickets).
+
 ## Repository layout
 
 ```
 Knowledge-DE-HUB/
 ├── backend/            Go module
 │   ├── cmd/api/        HTTP API entrypoint
-│   ├── cmd/ingest/     (Phase 1) Markdown → Postgres loader
+│   ├── cmd/migrate/    schema migrations (up / down / status / version)
+│   ├── cmd/ingest/     (planned) Markdown → Postgres importer
+│   ├── migrations/     versioned SQL files, embedded into the binaries
 │   └── internal/       config, database, httpapi, ... (not importable from outside)
 ├── frontend/           React + Vite + TS
 ├── content/            Markdown notes (the knowledge itself)

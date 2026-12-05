@@ -35,6 +35,7 @@
 - [ ] Define what each role can do inside its area
 - [ ] Real auth in the Go API (session cookies, then GitHub OAuth) — contract in [roles.md](roles.md)
 - [ ] Admin content editor (DB-owned content — [ADR-0003](adr/0003-postgres-owns-content.md)); backend backlog in [backend-tickets.md](backend-tickets.md)
+- [ ] Product features v1 — book CRUD, reader v2 (page flip, bookmarks, notes, themes), access tiers, plans, reviews, library, insights dashboard → [feature-tickets.md](feature-tickets.md)
 - [ ] OpenAPI spec + generated TS client
 - [ ] Single-binary deploy (`go:embed` the frontend), hosting + managed Postgres
 

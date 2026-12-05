@@ -1,0 +1,26 @@
+# Hot reload for local development (ticket BE-01): `docker compose --profile dev up`.
+# air watches the source, rebuilds and restarts the API whenever a .go or .sql file changes.
+root = "."
+tmp_dir = "tmp"
+
+[build]
+  # Apply new migrations first (idempotent, ~1 s), then build the API.
+  cmd = "go build -o ./tmp/migrate ./cmd/migrate && ./tmp/migrate up && go build -o ./tmp/api ./cmd/api"
+  entrypoint = ["./tmp/api"]
+  include_ext = ["go", "sql"]
+  exclude_dir = ["tmp", "bin", "vendor"]
+  exclude_regex = ["_test\\.go"]
+  # Files edited on Windows and mounted into the Linux container don't emit change events,
+  # so poll for changes instead.
+  poll = true
+  poll_interval = 500 # ms
+  delay = 300 # ms — wait for editors that save in several writes
+  stop_on_error = true
+  send_interrupt = true # let the API shut down gracefully
+  kill_delay = 2000000000 # 2s, in nanoseconds
+
+[log]
+  time = true
+
+[misc]
+  clean_on_exit = true

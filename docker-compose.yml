@@ -1,28 +1,22 @@
-# Local development services.
-#   docker compose up -d                 -> start Postgres only (run the API with `go run`)
-#   docker compose --profile api up -d --build
-#                                        -> start Postgres + Go API in Docker (no Go install needed)
-#   docker compose --profile api down    -> stop everything (data kept in the named volume)
-#   docker compose down -v               -> stop AND delete data
+# Local development services. See docs/how-to-run.md.
+#
+#   docker compose up -d                          Postgres only (run the API yourself with `go run`)
+#   docker compose --profile api up -d --build    Postgres + migrations + API (production-like image)
+#   docker compose --profile dev up --build       Postgres + API with hot reload (edit Go → auto restart)
+#   docker compose --profile api run --rm migrate status   inspect migrations
+#   docker compose --profile api down             stop everything (data kept in the named volume)
+#   docker compose down -v                        stop AND delete data
+#
+# Don't run the "api" and "dev" profiles at the same time — both use port 8080.
+
+x-api-env: &api-env
+  APP_ENV: dev
+  HTTP_ADDR: ":8080"
+  # Inside the Docker network, Postgres is reachable by its service name "postgres",
+  # not "localhost" (localhost would mean the container itself).
+  DATABASE_URL: postgres://${POSTGRES_USER:-dehub}:${POSTGRES_PASSWORD:-dehub}@postgres:5432/${POSTGRES_DB:-dehub}?sslmode=disable
+
 services:
-  api:
-    profiles: ["api"]          # only started when you pass --profile api
-    build:
-      context: ./backend
-    container_name: dehub-api
-    environment:
-      APP_ENV: dev
-      HTTP_ADDR: ":8080"
-      # Inside the Docker network, Postgres is reachable by its service name "postgres",
-      # not "localhost" (localhost would mean the api container itself).
-      DATABASE_URL: postgres://${POSTGRES_USER:-dehub}:${POSTGRES_PASSWORD:-dehub}@postgres:5432/${POSTGRES_DB:-dehub}?sslmode=disable
-    ports:
-      - "8080:8080"
-    depends_on:
-      postgres:
-        condition: service_healthy   # wait until pg_isready passes
-
-
   postgres:
     image: postgres:17-alpine
     container_name: dehub-postgres
@@ -40,5 +34,52 @@ services:
       timeout: 3s
       retries: 10
 
+  # One-shot job: applies pending schema migrations, then exits. The API waits for it.
+  migrate:
+    profiles: ["api"]
+    build:
+      context: ./backend
+    image: dehub-api:local
+    container_name: dehub-migrate
+    entrypoint: ["/migrate"]
+    command: ["up"]
+    environment: *api-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    profiles: ["api"]
+    image: dehub-api:local # built by the migrate service above (same Dockerfile)
+    container_name: dehub-api
+    environment: *api-env
+    ports:
+      - "8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Hot reload (ticket BE-01): your backend/ folder is mounted into a Go container running air.
+  # Saving a .go or .sql file re-runs migrations and restarts the API within a few seconds.
+  api-dev:
+    profiles: ["dev"]
+    build:
+      context: ./backend
+      target: dev
+    container_name: dehub-api-dev
+    environment: *api-env
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./backend:/src
+      - gomodcache:/go/pkg/mod # downloaded modules survive container restarts
+      - gobuildcache:/root/.cache/go-build # compiled packages too → fast rebuilds
+    depends_on:
+      postgres:
+        condition: service_healthy
+
 volumes:
   pgdata:
+  gomodcache:
+  gobuildcache:
