@@ -1,6 +1,6 @@
 import { Popover } from 'radix-ui'
 import { ALargeSmall, Minus, Plus, RotateCcw } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import {
   FONT_SIZE,
   FONT_STACK,
@@ -55,9 +55,10 @@ function Section({ title, children, value }: { title: string; children: ReactNod
 /** "Aa" button in the reader header → reading settings (RDR-05). Changes apply live. */
 export function ReaderSettingsButton({ className }: { className?: string }) {
   const [s, update] = useReadingSettings()
+  const titleId = useId()
 
   return (
-    <Popover.Root>
+    <Popover.Root modal>
       <Popover.Trigger asChild>
         <button
           type="button"
@@ -76,11 +77,15 @@ export function ReaderSettingsButton({ className }: { className?: string }) {
           align="end"
           sideOffset={8}
           collisionPadding={12}
+          aria-labelledby={titleId}
+          // Keep live adjustments open until Done/Escape. Modal mode also stops
+          // the book's hover/drag handlers from reacting behind the settings.
+          onInteractOutside={(event) => event.preventDefault()}
           className="z-50 max-h-[calc(100dvh-80px)] w-[340px] overflow-y-auto rounded-3xl border bg-popover p-5 text-popover-foreground shadow-[0_20px_50px_-12px_rgb(0_0_0/0.35)] outline-none data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 motion-reduce:animate-none"
         >
           <div className="space-y-5">
             <div className="flex items-center justify-between">
-              <h2 className="font-display text-2xl font-medium">Reading</h2>
+              <h2 id={titleId} className="font-display text-2xl font-medium">Reading</h2>
               <button
                 type="button"
                 onClick={resetReadingSettings}
@@ -211,6 +216,14 @@ export function ReaderSettingsButton({ className }: { className?: string }) {
             >
               A columnar engine reads only the columns a query needs.
             </p>
+            <Popover.Close asChild>
+              <button
+                type="button"
+                className="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                Done
+              </button>
+            </Popover.Close>
           </div>
           <Popover.Arrow className="fill-popover" />
         </Popover.Content>
