@@ -8,6 +8,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	authcontroller "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/auth/controller"
+	authservice "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/auth/service"
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/system/controller"
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/system/repository"
 	healthimpl "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/system/service/impl"
@@ -16,9 +18,11 @@ import (
 
 // Deps are the dependencies the handlers need.
 type Deps struct {
-	DB      repository.HealthRepository
-	Version string
-	Logger  *slog.Logger // optional; defaults to slog.Default()
+	DB            repository.HealthRepository
+	Version       string
+	Auth          authservice.AuthService
+	SecureCookies bool
+	Logger        *slog.Logger // optional; defaults to slog.Default()
 }
 
 // NewRouter builds the HTTP handler tree.
@@ -29,10 +33,14 @@ func NewRouter(d Deps) http.Handler {
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
-	r.Use(middleware.RealIP)
 	r.Use(httpx.RequestLogger(d.Logger))
 	r.Use(httpx.Recoverer(d.Logger))
 	r.Use(middleware.Timeout(30 * time.Second))
+	protection := http.NewCrossOriginProtection()
+	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		httpx.WriteError(w, 403, "cross_origin", "cross-origin mutation is not allowed")
+	}))
+	r.Use(protection.Handler)
 
 	// Unknown routes / methods answer in the same JSON error shape as everything else.
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
@@ -51,6 +59,15 @@ func NewRouter(d Deps) http.Handler {
 		healthService := healthimpl.NewHealthService(d.DB, d.Version)
 		healthController := controller.NewHealthController(healthService)
 		r.Get("/health", healthController.Check)
+		if d.Auth != nil {
+			auth := authcontroller.NewAuthController(d.Auth, d.SecureCookies)
+			r.Post("/auth/login", auth.Login)
+			r.Post("/auth/logout", auth.Logout)
+			r.With(authcontroller.LoadSession(d.Auth), authcontroller.RequireSignedIn).Get("/auth/me", auth.Me)
+			// BE-12 and BE-16 will register their actual endpoints in these role groups.
+			r.Group(func(user chi.Router) { user.Use(authcontroller.LoadSession(d.Auth), authcontroller.RequireUser) })
+			r.Route("/admin", func(admin chi.Router) { admin.Use(authcontroller.LoadSession(d.Auth), authcontroller.RequireAdmin) })
+		}
 	})
 
 	return r

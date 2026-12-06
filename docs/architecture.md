@@ -1,6 +1,6 @@
 # Architecture
 
-> Status: backend foundation through BE-05, reorganized as a modular monolith.
+> Status: backend foundation and real sign-in through BE-10, reorganized as a modular monolith.
 > Target features remain marked as planned. Read [backend-structure.md](backend-structure.md)
 > for the current package layout and [backend-tickets.md](backend-tickets.md) for progress.
 
@@ -132,6 +132,8 @@ Knowledge-DE-HUB/
 
 The module/layer layout, field locations, interface/implementation rules and implemented
 versus scaffolded parts are documented in [backend-structure.md](backend-structure.md).
+
+Real authentication and account provisioning are documented in [auth-flow.md](auth-flow.md).
 
 ## Data access (BE-05)
 

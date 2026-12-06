@@ -40,9 +40,19 @@ func run() error {
 	}
 	defer pool.Close()
 
+	auth, err := app.NewAuthService(pool)
+	if err != nil {
+		return err
+	}
+	cleanupCtx, cancelCleanup := context.WithCancel(ctx)
+	defer cancelCleanup()
+	cleanupDone := make(chan struct{})
+	go func() { defer close(cleanupDone); app.RunSessionCleanup(cleanupCtx, auth, slog.Default()) }()
+	defer func() { cancelCleanup(); <-cleanupDone }()
+
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           app.NewRouter(app.Deps{DB: pool, Version: version}),
+		Handler:           app.NewRouter(app.Deps{DB: pool, Version: version, Auth: auth, SecureCookies: cfg.Env == "prod"}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

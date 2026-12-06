@@ -48,7 +48,8 @@ backend/
 ├── internal/
 │   ├── app/router.go                 # Nối implementation và HTTP routes
 │   ├── modules/
-│   │   ├── auth/                     # Khung cho BE-06…BE-10
+│   │   ├── auth/                     # Login/session: BE-06…BE-10
+│   │   │   ├── config/session.go      # Cookie name, TTL, cleanup interval
 │   │   │   ├── controller/
 │   │   │   ├── dto/
 │   │   │   ├── entity/
@@ -62,7 +63,7 @@ backend/
 │   │   │   ├── repository/
 │   │   │   │   ├── user_repository.go
 │   │   │   │   └── impl/user_repository.go
-│   │   │   └── service/impl/         # Khung, chưa có user use case
+│   │   │   └── service/impl/         # Tạo tài khoản và account lookup
 │   │   ├── content/
 │   │   │   ├── controller/           # Khung cho BE-12 / CNT-01
 │   │   │   ├── dto/                  # Khung cho BE-12 / CNT-01
@@ -180,13 +181,14 @@ implementation trong module được import pgx/dbgen/Postgres.
 | Module/phần | Đã có | Còn chờ ticket |
 |---|---|---|
 | System | Health controller, service interface + impl, repository contract, entity và DTO; đã nối API | Các chức năng monitoring nghiệp vụ ở BE-16 |
-| Users | Entity, role enum, repository interface + impl, integration tests | Service/controller quản lý user, tạo admin và auth workflows |
+| Users | Entity/enum, repository và service interface + impl; tạo tài khoản từ CLI, lookup cho Auth | HTTP quản trị user ở BE-15 |
 | Content | Entity sách/chương, enum, repository interface + impl, mapper và integration tests | Read/admin service, controller và DTO ở BE-12 / CNT-01 |
-| Auth | Khung các thư mục, có `doc.go` ghi rõ trạng thái | BE-06…BE-10: password, session, endpoints và FE login thật |
+| Auth | Controller, DTO/entity/config, service + impl, session repository + impl, cookie, middleware, limiter; FE login thật | Self sign-up/Google login ở ACCT-01…02 |
 | Platform | Hạ tầng và generated code đã chuyển vào thư mục riêng | Thêm theo nhu cầu thực tế |
 
-API vẫn có `GET /healthz` và `GET /api/v1/health`; format response và hành vi giữ
-nguyên. Đợt chuyển structure không hoàn tất thêm ticket auth hay content HTTP.
+API giữ health endpoints và có thêm `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`,
+`GET /api/v1/auth/me`. BE-06…BE-10 đã triển khai sau đợt chuyển structure; xem
+[auth-flow.md](auth-flow.md). Content HTTP vẫn chờ BE-12 / CNT-01.
 
 ## 7. Đổi vị trí code và kiểm tra lỗi thường gặp
 

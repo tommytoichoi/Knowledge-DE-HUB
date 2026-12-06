@@ -76,17 +76,26 @@ npm run dev
 ```
 Open <http://localhost:5173>. Keep this terminal open — the UI reloads by itself when you save a file.
 
-### 4. Sign in (demo)
-Sign-in is **mocked** until the Go API has real auth (ticket BE-10). On `/login` pick a role:
+### 4. Create an account once, then sign in
 
-| Role | Lands on | Can open |
-|---|---|---|
-| **Learner** (user) | the shelf `/` | shelf, reader `/books/...`, `/me` |
-| **Admin** | `/admin` | admin area only — no reading |
+From the repo root after building/starting the API:
 
-Switch role: avatar (top right) → **Sign out** → pick the other role.
-The session is stored in the browser (`localStorage` key `dehub.session`), so a refresh keeps you
-signed in. Full rules: [roles.md](roles.md).
+```powershell
+docker compose --profile api run --rm --entrypoint /admin api create-user --email admin@example.com --name "Admin" --role admin
+docker compose --profile api run --rm --entrypoint /admin api create-user --email reader@example.com --name "Reader" --role user
+```
+
+Enter and confirm each password at the hidden terminal prompt (at least 10 characters,
+at most 72 UTF-8 bytes). Use your own email/name; never pass passwords in flags or chat.
+The CLI needs an interactive terminal, so do not use `-T`.
+
+Open `/login`, enter email/password. **Learner** lands on `/`; **Admin** lands on `/admin`
+and has no reading area. Sign out from the account menu before switching accounts.
+Sessions use a server cookie and survive refresh; the demo role picker is removed.
+There is no public sign-up yet (ACCT-01). Full behavior: [auth-flow.md](auth-flow.md).
+
+On Linux with nvm, use `nvm use 24` before running frontend commands. The local `.env`
+may set `POSTGRES_PORT=5433` to avoid another project's 5432; keep that setting.
 
 ## Stop
 
@@ -105,7 +114,7 @@ Stopping DE Hub never touches containers of other projects.
 |---|---|
 | UI (Vite dev server) | <http://localhost:5173> |
 | API health | <http://localhost:8080/api/v1/health> · liveness <http://localhost:8080/healthz> |
-| Postgres | `localhost:5432` · user / password / db: `dehub` / `dehub` / `dehub` |
+| Postgres | `localhost:${POSTGRES_PORT}` (default 5432; local `.env` may use 5433) · user / password / db: `dehub` / `dehub` / `dehub` |
 
 In dev the UI forwards `/api/*` to `localhost:8080` (Vite proxy), so the browser never deals with CORS.
 
@@ -128,6 +137,7 @@ In dev the UI forwards `/api/*` to `localhost:8080` (Vite proxy), so the browser
 | Roll back the last migration | `docker compose --profile api run --rm migrate down` |
 | Backend DB tests (destructive, needs a `_test` database) | `docker exec dehub-postgres createdb -U dehub dehub_test` once, then `cd backend; $env:TEST_DATABASE_URL="postgres://dehub:dehub@localhost:5432/dehub_test?sslmode=disable"; go test ./...` |
 | SQL shell in Postgres | `docker exec -it dehub-postgres psql -U dehub -d dehub` (quit: `\q`) |
+| Frontend auth client tests | `cd frontend; npm test` |
 | Frontend lint / build | `cd frontend; npm run lint; npm run build` |
 | Backend tests (needs Go) | `cd backend; go test ./...` |
 | Backend format + vet (needs Go) | `cd backend; gofmt -l .; go vet ./...` |
@@ -169,8 +179,12 @@ Faster to iterate than rebuilding the Docker image.
 winget install GoLang.Go             # then close and reopen VSCode
 docker compose up -d                 # Postgres only (no --profile api)
 cd backend
+go run ./cmd/migrate up               # create/update schema before auth uses it
 go run ./cmd/api                     # → "api listening addr=:8080"
 ```
+`go run` reads process environment, not the repo `.env` automatically. Export the correct
+`DATABASE_URL` first when your local database uses a different port.
+
 Don't run this and the Docker API at the same time — both want port 8080.
 
 ## Troubleshooting
@@ -183,7 +197,10 @@ Don't run this and the Docker API at the same time — both want port 8080.
 | Status pill says **DB down** | Postgres isn't healthy → `docker compose --profile api ps`, then `docker compose logs postgres`. |
 | Port 5173 already in use | An old `npm run dev` is still running in another terminal — close it. |
 | The water-plant background is missing | The window is narrower than 640px (it hides on small screens). |
-| Stuck on the wrong role | Avatar → Sign out. Or DevTools → Application → Local Storage → delete `dehub.session`. |
+| Stuck on the wrong account | Avatar → Sign out, then enter the other account. Deleting localStorage no longer changes authorization. |
+| Cannot sign in after rebuilding | Create the first account using step 4; the old demo role cards are gone. |
+| Session not kept | Use the same host throughout (`localhost` or `127.0.0.1`). `APP_ENV=prod` requires HTTPS for Secure cookies. |
+| CLI says interactive terminal required | Run in a terminal with a TTY; remove `-T` and do not pipe passwords. |
 | `go` downloads fail with `TLS handshake timeout` (company network) | `$env:GODEBUG="tlsmlkem=0"` before `go get` / `go mod tidy` (some firewalls drop Go's large post-quantum TLS hello). Docker builds are not affected. |
 | `dehub-migrate` exited with an error | `docker compose logs migrate` — usually a SQL error in the newest migration. Fix the file (never edit one that already ran elsewhere) and start again. |
 | `go : The term 'go' is not recognized` | Go isn't installed or VSCode wasn't restarted after installing. You can skip Go — use the Docker API. |

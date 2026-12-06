@@ -16,8 +16,11 @@ export interface SessionUser {
 
 export interface AuthContextValue {
   user: SessionUser | null
-  signIn: (role: Role) => void
-  signOut: () => void
+  initializing: boolean
+  sessionError: string | null
+  retrySession: () => void
+  signIn: (email: string, password: string) => Promise<void>
+  signOut: () => Promise<void>
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null)

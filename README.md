@@ -32,6 +32,7 @@ docker compose up -d
 
 # 2. Start the API  ->  http://localhost:8080/api/v1/health
 cd backend
+go run ./cmd/migrate up
 go run ./cmd/api
 
 # 3. Start the UI (new terminal)  ->  http://localhost:5173
@@ -40,7 +41,16 @@ npm install
 npm run dev
 ```
 
-The UI shows **API: up** and **PostgreSQL: up** when everything is wired correctly.
+Create your first account once using a hidden password prompt:
+
+```bash
+docker compose --profile api run --rm --entrypoint /admin api create-user --email reader@example.com --name "Reader" --role user
+```
+
+Use `--role admin` for the management area. With Docker, build the API image first
+using the Docker quick-start below. With local Go, use `go run ./cmd/admin create-user ...`
+from `backend/` and export the correct `DATABASE_URL`. Login is real; no demo role picker
+or public sign-up. See [auth flow and setup](docs/auth-flow.md).
 
 ### No Go installed? Run the API in Docker
 

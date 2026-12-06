@@ -1,7 +1,7 @@
 # Roles & access
 
-> Status (2026-11-27): routing, guards and layouts are done in the frontend with a **mock
-> sign-in**.
+> Status (2026-12-06): real email/password sign-in, PostgreSQL sessions and backend role middleware
+> are implemented (BE-06…BE-10). Accounts are provisioned by CLI; self sign-up is ACCT-01.
 >
 > **Planned change (2026-12-04):** guests will read a **preview** of each book (first 1/3) — three
 > reading tiers guest / member / plan, enforced by the API → [ADR-0004](adr/0004-reading-access-tiers.md),
@@ -9,7 +9,7 @@
 
 ## Audiences
 
-Every role stays in its own area — nothing is shared.
+Reading and admin areas remain separate. Authentication endpoints serve both account roles.
 
 | Audience | Who | Can open |
 |---|---|---|
@@ -43,13 +43,14 @@ home (an admin opening `/` lands on `/admin`, a user opening `/admin` lands on `
 3. Add a nav item in [`frontend/src/config/navigation.ts`](../frontend/src/config/navigation.ts)
    (`ADMIN_NAV` / `USER_NAV`). The sidebar / top nav pick it up automatically.
 
-## Auth today (mock) → Go API later
+## Auth today — server session cookie
 
-Today [`auth-provider.tsx`](../frontend/src/auth/auth-provider.tsx) stores a demo session in
-`localStorage`; `/login` lets you pick a role. Everything else only uses `useAuth()`, so moving
-to real auth means replacing that one file.
+[`auth-provider.tsx`](../frontend/src/auth/auth-provider.tsx) loads `/auth/me` before private
+routes mount. It refreshes the session on focus/visibility changes; server failures offer
+retry instead of being treated as a signed-out result. Login/logout are asynchronous and
+the obsolete `dehub.session` localStorage key is removed. See [auth-flow.md](auth-flow.md).
 
-Suggested backend contract (session cookie, `HttpOnly`, `SameSite=Lax`):
+The API issues a 14-day `HttpOnly`, `SameSite=Lax` cookie (`Secure` with `APP_ENV=prod`):
 
 | Method | Path | Body | Response |
 |---|---|---|---|
@@ -60,4 +61,6 @@ Suggested backend contract (session cookie, `HttpOnly`, `SameSite=Lax`):
 `role` is `"admin"` or `"user"`. **The frontend guards are only for UX — the API must enforce the
 same isolation itself: user endpoints reject admins, admin endpoints reject users.**
 
-Suggested table: `users (id, email UNIQUE, name, password_hash, role CHECK (role IN ('admin','user')), created_at)`.
+The implemented `users` and `sessions` tables are in `backend/migrations/00001_init.sql`.
+The API reloads active status and role from PostgreSQL; client role state is not authorization.
+Read/admin business endpoints will use these middleware groups as their own tickets ship.

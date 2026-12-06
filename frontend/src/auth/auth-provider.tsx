@@ -1,56 +1,61 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react'
-import { AuthContext, type Role, type SessionUser } from './auth-context'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { AuthContext, type SessionUser } from './auth-context'
+import { getSession, login, logout } from './api'
 
-/**
- * TEMPORARY mock auth — the session lives in localStorage and you pick a role on /login.
- *
- * To switch to the Go API (see docs/roles.md), replace only this file:
- *   - initial state  → GET  /api/v1/auth/me      (session cookie) → SessionUser | 401
- *   - signIn         → POST /api/v1/auth/login   { email, password } → SessionUser
- *   - signOut        → POST /api/v1/auth/logout
- * Everything else (guards, layouts, menus) only depends on `useAuth()`.
- */
-
-const STORAGE_KEY = 'dehub.session'
-
-const DEMO_USERS: Record<Role, SessionUser> = {
-  admin: { id: 'demo-admin', name: 'Admin', role: 'admin' },
-  user: { id: 'demo-user', name: 'Learner', role: 'user' },
-}
-
-function loadSession(): SessionUser | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<SessionUser>
-    return parsed.role === 'admin' || parsed.role === 'user' ? DEMO_USERS[parsed.role] : null
-  } catch {
-    return null // storage blocked or corrupted → signed out
-  }
-}
+type SessionState = { user: SessionUser | null; initializing: boolean; sessionError: string | null }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<SessionUser | null>(loadSession)
+  const [state, setState] = useState<SessionState>({ user: null, initializing: true, sessionError: null })
+  const revision = useRef(0)
+  const mutating = useRef(false)
 
-  const signIn = useCallback((role: Role) => {
-    const next = DEMO_USERS[role]
+  const restoreSession = useCallback(async (signal?: AbortSignal) => {
+    if (mutating.current) return
+    const current = ++revision.current
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-    } catch {
-      /* session still works for this tab */
+      const user = await getSession()
+      if (current === revision.current && !signal?.aborted) setState({ user, initializing: false, sessionError: null })
+    } catch (error) {
+      if (current === revision.current && !signal?.aborted) setState((previous) => ({ ...previous, initializing: false, sessionError: error instanceof Error ? error.message : 'Could not check your session.' }))
     }
-    setUser(next)
   }, [])
 
-  const signOut = useCallback(() => {
-    try {
-      localStorage.removeItem(STORAGE_KEY)
-    } catch {
-      /* ignore */
+  useEffect(() => {
+    // The obsolete demo key is removed; the server cookie is the session authority.
+    try { localStorage.removeItem('dehub.session') } catch { /* storage can be unavailable */ }
+    const lifecycle = new AbortController()
+    void restoreSession(lifecycle.signal)
+    const onFocus = () => { void restoreSession(lifecycle.signal) }
+    const onVisible = () => { if (document.visibilityState === 'visible') void restoreSession(lifecycle.signal) }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      lifecycle.abort()
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisible)
     }
-    setUser(null)
-  }, [])
+  }, [restoreSession])
 
-  const value = useMemo(() => ({ user, signIn, signOut }), [user, signIn, signOut])
+  const retrySession = useCallback(() => {
+    setState((previous) => ({ ...previous, initializing: true, sessionError: null }))
+    void restoreSession()
+  }, [restoreSession])
+  const signIn = useCallback(async (email: string, password: string) => {
+    const current = ++revision.current
+    mutating.current = true
+    try {
+      const user = await login(email, password)
+      if (current === revision.current) setState({ user, initializing: false, sessionError: null })
+    } finally { mutating.current = false }
+  }, [])
+  const signOut = useCallback(async () => {
+    const current = ++revision.current
+    mutating.current = true
+    try {
+      await logout()
+      if (current === revision.current) setState({ user: null, initializing: false, sessionError: null })
+    } finally { mutating.current = false }
+  }, [])
+  const value = useMemo(() => ({ ...state, retrySession, signIn, signOut }), [state, retrySession, signIn, signOut])
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

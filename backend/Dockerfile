@@ -26,12 +26,14 @@ ARG VERSION=dev
 # CGO_ENABLED=0 -> fully static binaries that run on a minimal image.
 # (Will need to change when DuckDB (cgo) is added — ticket ANA-02.)
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/api ./cmd/api \
- && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/migrate ./cmd/migrate
+ && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/migrate ./cmd/migrate \
+ && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/admin ./cmd/admin
 
 # ---------- runtime ----------
 FROM gcr.io/distroless/static-debian12:nonroot AS runtime
 COPY --from=build /out/api /api
 COPY --from=build /out/migrate /migrate
+COPY --from=build /out/admin /admin
 EXPOSE 8080
 USER nonroot:nonroot
 ENTRYPOINT ["/api"]

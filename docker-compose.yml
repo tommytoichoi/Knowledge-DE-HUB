@@ -10,7 +10,7 @@
 # Don't run the "api" and "dev" profiles at the same time — both use port 8080.
 
 x-api-env: &api-env
-  APP_ENV: dev
+  APP_ENV: ${APP_ENV:-dev}
   HTTP_ADDR: ":8080"
   # Inside the Docker network, Postgres is reachable by its service name "postgres",
   # not "localhost" (localhost would mean the container itself).

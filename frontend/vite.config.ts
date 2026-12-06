@@ -20,7 +20,7 @@ export default defineConfig({
     fs: { allow: ['..'] },
     // In dev, forward /api/* to the Go API so the browser sees one origin (no CORS).
     proxy: {
-      '/api': 'http://localhost:8080',
+      '/api': process.env.API_PROXY_TARGET || 'http://localhost:8080',
     },
   },
 })

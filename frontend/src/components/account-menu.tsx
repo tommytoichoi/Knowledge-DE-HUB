@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
 import { LayoutDashboard, Library, LogIn, LogOut, UserRound } from 'lucide-react'
 import { ROLE_LABEL, useAuth } from '@/auth/auth-context'
@@ -18,6 +19,21 @@ const pill =
 export function AccountMenu({ className }: { className?: string }) {
   const { user, signOut } = useAuth()
   const navigate = useNavigate()
+  const [signingOut, setSigningOut] = useState(false)
+  const [logoutError, setLogoutError] = useState<string | null>(null)
+
+  async function handleSignOut() {
+    setSigningOut(true)
+    setLogoutError(null)
+    try {
+      await signOut()
+      await navigate({ to: '/login' })
+    } catch (error) {
+      setLogoutError(error instanceof Error ? error.message : 'Could not sign out. Please try again.')
+    } finally {
+      setSigningOut(false)
+    }
+  }
 
   if (!user) {
     return (
@@ -68,13 +84,15 @@ export function AccountMenu({ className }: { className?: string }) {
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          onSelect={() => {
-            signOut()
-            navigate({ to: '/login' })
+          disabled={signingOut}
+          onSelect={(event) => {
+            event.preventDefault()
+            void handleSignOut()
           }}
         >
-          <LogOut aria-hidden="true" /> Sign out
+          <LogOut aria-hidden="true" /> {signingOut ? 'Signing out…' : 'Sign out'}
         </DropdownMenuItem>
+        {logoutError && <p role="alert" className="px-2 py-2 text-sm text-foreground">{logoutError}</p>}
       </DropdownMenuContent>
     </DropdownMenu>
   )

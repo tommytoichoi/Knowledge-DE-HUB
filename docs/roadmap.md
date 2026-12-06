@@ -33,7 +33,8 @@
 
 - [x] Role-based areas in the UI: guest / user (`/me`) / admin (`/admin`), route guards, mock sign-in — see [roles.md](roles.md)
 - [ ] Define what each role can do inside its area
-- [ ] Real auth in the Go API (session cookies, then GitHub OAuth) — contract in [roles.md](roles.md)
+- [x] Real auth in the Go API + FE (email/password, session cookies, roles) — [auth-flow.md](auth-flow.md)
+- [ ] Google sign-in — ACCT-02 in [feature-tickets.md](feature-tickets.md)
 - [ ] Admin content editor (DB-owned content — [ADR-0003](adr/0003-postgres-owns-content.md)); backend backlog in [backend-tickets.md](backend-tickets.md)
 - [ ] Product features v1 — book CRUD, reader v2 (page flip, bookmarks, notes, themes), access tiers, plans, reviews, library, insights dashboard → [feature-tickets.md](feature-tickets.md)
 - [ ] OpenAPI spec + generated TS client

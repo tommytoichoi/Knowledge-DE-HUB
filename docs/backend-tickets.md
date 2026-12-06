@@ -12,11 +12,11 @@
 - [x] BE-03 Database migrations
 - [x] BE-04 Schema v1
 - [x] BE-05 Data access with sqlc
-- [ ] BE-06 Passwords + first admin
-- [ ] BE-07 Sessions
-- [ ] BE-08 Auth endpoints
-- [ ] BE-09 Role middleware (RBAC)
-- [ ] BE-10 Frontend: real sign-in
+- [x] BE-06 Passwords + first admin
+- [x] BE-07 Sessions
+- [x] BE-08 Auth endpoints
+- [x] BE-09 Role middleware (RBAC)
+- [x] BE-10 Frontend: real sign-in
 - [ ] BE-11 Content import: cmd/ingest
 - [ ] BE-12 Read API (users)
 - [ ] BE-13 Frontend: shelf + reader from the API
@@ -36,9 +36,26 @@ The frontend already has three audiences ([roles.md](roles.md)). The API has to 
 | **User** | sign in/out, list books, read chapters, (later) own progress |
 | **Admin** | monitoring, content management (books + chapters CRUD), user management |
 
-Current state: foundation through **BE-05** — config, a Postgres pool, health endpoints,
+Current state: foundation and real sign-in through **BE-10** — config, a Postgres pool, health endpoints,
 HTTP conventions, migrations/schema v1, generated SQL queries, user/content stores and
-transaction support. Auth and content HTTP endpoints are still pending.
+transaction support, hidden-password account CLI, server sessions, auth endpoints and real FE login.
+Content HTTP endpoints are still pending. See [auth-flow.md](auth-flow.md) for the implemented flow.
+
+## Latest acceptance — BE-06…BE-10 (2026-12-06)
+
+| Ticket | Implemented | Verification |
+|---|---|---|
+| BE-06 | bcrypt cost 12; CLI creates admin/user with hidden password confirmation | Hash/validation tests; actual CLI with a pseudo-terminal in disposable PostgreSQL |
+| BE-07 | 32-byte random token, SHA-256 DB hash, 14-day cookie, live-user session lookup, expiry cleanup tied to API lifecycle | Integration tests: token/hash, cookie flags, expiry, cleanup, inactive/current role |
+| BE-08 | Login/logout/me; IP + email limiter; login/logout audit; atomic session/last-login/audit; cross-origin mutation protection | Real PostgreSQL HTTP tests, race detector, rollback and stale-credential cases |
+| BE-09 | LoadSession, context principal, RequireUser/RequireAdmin and route-group wiring | Middleware tests with both roles, anonymous, DB role changes and inactive accounts; business read/admin endpoints remain BE-12/BE-16 |
+| BE-10 | Email/password form, async bootstrap, retry for server errors, role redirects, real logout, focus revalidation | FE client tests, lint/build; Chromium smoke for deep link, login, reload, role isolation, failed/successful logout and expiry |
+
+Local tests passed using an isolated PostgreSQL 17 instance and random smoke-server ports.
+Browser smoke used accounts created by the actual CLI, not production/dev accounts.
+CI configuration is updated; remote GitHub CI has not been run in this session.
+The browser smoke also found and verified the fix for invalidating the router before auth
+context exists. Details and account setup: [auth-flow.md](auth-flow.md).
 
 ## Milestones
 

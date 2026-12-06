@@ -31,7 +31,7 @@ interface Props {
 const turnButton =
   'absolute top-1/2 z-10 hidden sm:inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full border bg-card/85 text-foreground shadow-sm backdrop-blur transition-[background-color,opacity] hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-0'
 
-/** Pages mode: the book on a desk, page turns, status bar with a page scrubber. */
+/** Pages mode: the book on a desk, page turns and a compact page counter. */
 export function PagedReader({ book, chapter, onChapterInView, typography, margins, reducedMotion }: Props) {
   const stageRef = useRef<HTMLDivElement>(null)
   const [stage, setStage] = useState({ w: 0, h: 0 })
@@ -163,18 +163,11 @@ export function PagedReader({ book, chapter, onChapterInView, typography, margin
     [pages, geometry, meta],
   )
 
-  // ── Status bar ──
+  // ── Page counter ──
   const vis = visiblePages(view, spread, pages.length)
   const front = pages[frontPage(view)]
   const frontTitle = front ? (book.chapters[front.chapterIndex]?.title ?? '') : ''
   const pageLabel = vis.length ? vis.map((p) => p + 1).join('–') : '—'
-  const [scrub, setScrub] = useState<number | null>(null)
-  const commitScrub = () => {
-    if (scrub === null) return
-    flipRef.current?.goTo(viewOfPage(scrub, spread), 'jump')
-    setScrub(null)
-  }
-  const shownPage = scrub ?? vis[vis.length - 1] ?? 0
   const ready = geometry && pages.length > 0
 
   return (
@@ -224,51 +217,35 @@ export function PagedReader({ book, chapter, onChapterInView, typography, margin
             >
               <ChevronRight className="size-5" aria-hidden="true" />
             </button>
+            <div className="absolute bottom-1 right-3 z-20 flex items-center gap-1 sm:bottom-2 sm:right-4">
+              <button
+                type="button"
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border bg-card/90 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40 sm:hidden"
+                onClick={() => flipRef.current?.turn(-1)}
+                disabled={view <= 0}
+                aria-label="Previous page"
+              >
+                <ChevronLeft className="size-4" aria-hidden="true" />
+              </button>
+              <p className="rounded-full bg-background/80 px-2 py-1 font-mono text-xs tabular-nums text-muted-foreground" aria-hidden="true">
+                {pageLabel} / {pages.length}
+              </p>
+              <button
+                type="button"
+                className="inline-flex size-11 shrink-0 items-center justify-center rounded-full border bg-card/90 focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40 sm:hidden"
+                onClick={() => flipRef.current?.turn(1)}
+                disabled={view >= maxView}
+                aria-label="Next page"
+              >
+                <ChevronRight className="size-4" aria-hidden="true" />
+              </button>
+            </div>
           </>
         )}
       </div>
-
-      <div className="reader-chrome flex h-12 shrink-0 items-center gap-3 sm:gap-4 border-t bg-background/80 px-4 backdrop-blur sm:px-6">
-        <p className="hidden min-w-0 max-w-[40%] truncate font-display text-lg md:block">{frontTitle}</p>
-        <button
-          type="button"
-          className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border bg-card focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40 sm:hidden"
-          onClick={() => flipRef.current?.turn(-1)}
-          disabled={!ready || view <= 0}
-          aria-label="Previous page"
-        >
-          <ChevronLeft className="size-4" aria-hidden="true" />
-        </button>
-        <input
-          type="range"
-          aria-label="Go to page"
-          aria-valuetext={`Page ${shownPage + 1} of ${pages.length}`}
-          min={0}
-          max={Math.max(0, pages.length - 1)}
-          value={shownPage}
-          disabled={!ready}
-          onChange={(e) => setScrub(Number(e.target.value))}
-          onPointerUp={commitScrub}
-          onKeyUp={commitScrub}
-          onBlur={commitScrub}
-          className="reader-range min-w-0 flex-1"
-        />
-        <p className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
-          {scrub !== null ? `→ ${scrub + 1}` : pageLabel} / {pages.length || '—'}
-        </p>
-        <button
-          type="button"
-          className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border bg-card focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-40 sm:hidden"
-          onClick={() => flipRef.current?.turn(1)}
-          disabled={!ready || view >= maxView}
-          aria-label="Next page"
-        >
-          <ChevronRight className="size-4" aria-hidden="true" />
-        </button>
-        <p className="sr-only" aria-live="polite">
-          {ready ? `${vis.length > 1 ? 'Pages' : 'Page'} ${pageLabel} of ${pages.length}. ${frontTitle}` : ''}
-        </p>
-      </div>
+      <p className="sr-only" aria-live="polite">
+        {ready ? `${vis.length > 1 ? 'Pages' : 'Page'} ${pageLabel} of ${pages.length}. ${frontTitle}` : ''}
+      </p>
     </div>
   )
 }
