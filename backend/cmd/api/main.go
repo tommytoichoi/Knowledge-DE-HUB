@@ -11,9 +11,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/config"
-	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/database"
-	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/httpapi"
+	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/app"
+	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/platform/config"
+	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/platform/postgres"
 )
 
 // version is overridden at build time: go build -ldflags "-X main.version=v0.1.0"
@@ -34,7 +34,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	pool, err := database.NewPostgresPool(ctx, cfg.DatabaseURL)
+	pool, err := postgres.NewPostgresPool(ctx, cfg.DatabaseURL)
 	if err != nil {
 		return err
 	}
@@ -42,7 +42,7 @@ func run() error {
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           httpapi.NewRouter(httpapi.Deps{DB: pool, Version: version}),
+		Handler:           app.NewRouter(app.Deps{DB: pool, Version: version}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

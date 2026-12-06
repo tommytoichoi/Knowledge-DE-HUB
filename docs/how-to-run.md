@@ -133,6 +133,34 @@ In dev the UI forwards `/api/*` to `localhost:8080` (Vite proxy), so the browser
 | Backend format + vet (needs Go) | `cd backend; gofmt -l .; go vet ./...` |
 | Production preview of the UI | `cd frontend; npm run build; npm run preview` → <http://localhost:4173> |
 
+## Changing SQL queries (BE-05)
+
+Write queries in `backend/queries/*.sql`; the schema comes from the Goose migrations in
+`backend/migrations/`. Regenerate the typed Go code after changing queries or schema.
+Use **sqlc v1.31.1**, matching CI. Normal app startup does not need this step.
+
+If sqlc is installed, run `cd backend` then `sqlc generate`. Or use Docker:
+
+```powershell
+# From the repo root, PowerShell
+cd backend
+docker run --rm -v "${PWD}:/src" -w /src sqlc/sqlc:1.31.1 generate
+```
+
+```bash
+# From the repo root, Linux / zsh / bash; preserve ownership of generated files
+cd backend
+docker run --rm --user "$(id -u):$(id -g)" -v "${PWD}:/src" -w /src sqlc/sqlc:1.31.1 generate
+```
+
+Commit the query/config changes together with `backend/internal/platform/dbgen/*.go`. Do not hand-edit
+generated files: CI regenerates them and fails if they differ or new generated files are missing.
+
+For store and transaction integration tests, `TEST_DATABASE_URL` must name a disposable
+database ending in `_test`, and its role needs `CREATEDB`. Each store/transaction test creates
+and drops its own database, so it can run alongside the migration tests. Without the variable,
+database tests skip. CI provides a disposable PostgreSQL instance and runs `go test -race ./...`.
+
 ## Optional: run the API with Go installed
 
 Faster to iterate than rebuilding the Docker image.

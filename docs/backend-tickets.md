@@ -11,7 +11,7 @@
 - [x] BE-02 HTTP conventions
 - [x] BE-03 Database migrations
 - [x] BE-04 Schema v1
-- [ ] BE-05 Data access with sqlc
+- [x] BE-05 Data access with sqlc
 - [ ] BE-06 Passwords + first admin
 - [ ] BE-07 Sessions
 - [ ] BE-08 Auth endpoints
@@ -36,8 +36,9 @@ The frontend already has three audiences ([roles.md](roles.md)). The API has to 
 | **User** | sign in/out, list books, read chapters, (later) own progress |
 | **Admin** | monitoring, content management (books + chapters CRUD), user management |
 
-Current state: `backend/` has the skeleton only — config, a Postgres pool, `/healthz`,
-`/api/v1/health`, Docker image, CI.
+Current state: foundation through **BE-05** — config, a Postgres pool, health endpoints,
+HTTP conventions, migrations/schema v1, generated SQL queries, user/content stores and
+transaction support. Auth and content HTTP endpoints are still pending.
 
 ## Milestones
 
@@ -68,7 +69,7 @@ BE-01 ─┼─ BE-02 ─ BE-03 ─ BE-04 ─ BE-05 ─┬─ BE-06 ─ BE-07 �
 - **`context.Context`** carries deadlines and cancellation through a request (và dữ liệu theo request,
   ví dụ user đang đăng nhập). Every DB call takes `ctx` as its first argument.
 - **Interfaces are implicit** (không cần khai báo "implements"): a type satisfies an interface just by
-  having its methods — that is how `httpapi.Pinger` lets tests use a fake DB.
+  having its methods — that is how `system/repository.HealthRepository` lets tests use a fake DB.
 - **Middleware** = a function that takes an `http.Handler` and returns a new one that does something
   before/after (logging, auth).
 - Learn: [A Tour of Go](https://go.dev/tour) (2–3h) → [Go by Example](https://gobyexample.com) as a cheat
@@ -113,7 +114,7 @@ of truth. But admins must now **add / edit / delete** content from the UI. Both 
 ### BE-02 · HTTP conventions: JSON, errors, validation, logging · S
 
 **Tasks.**
-- `internal/httpapi/respond.go`: `writeJSON`, `readJSON` (limit body size, reject unknown fields).
+- `internal/platform/httpx/respond.go`: `WriteJSON`, `ReadJSON` (limit body size, reject unknown fields).
 - One error shape for every endpoint: `{"error": {"code": "not_found", "message": "..."}}`.
 - Request logging with `log/slog` (method, path, status, duration, request id) instead of chi's logger.
 - Map domain errors to status codes in one place (`ErrNotFound` → 404, `ErrConflict` → 409 …).
@@ -157,12 +158,22 @@ sentinel errors + `errors.Is`.
 (good DE practice), Go code is generated. No ORM magic.
 
 **Tasks.**
-- `backend/sqlc.yaml`, queries in `backend/queries/*.sql`, generated code in `internal/db`.
-- A small store per domain (`internal/users`, `internal/content`) that wraps the generated queries.
+- `backend/sqlc.yaml`, queries in `backend/queries/*.sql`, generated code in `internal/platform/dbgen`.
+- A small store per domain (`internal/modules/users/repository`, `internal/modules/content/repository`) that wraps the generated queries.
 - A `WithTx` helper for multi-statement writes.
 
 **Done when.** `sqlc generate` is in CI (fails if generated code is stale); each store has tests.
 **Go concepts.** code generation, `pgx` types, pointers for nullable columns, transactions.
+
+**Completed 2026-12-05; structure updated 2026-12-06.** sqlc v1.31.1 (`pgx/v5`)
+generates `internal/platform/dbgen` from the real Goose migrations and `queries/`.
+User/content repository implementations accept either a pool or transaction and map
+generated rows into module entities. `postgres.WithTx` handles commit/rollback,
+including deferred position conflicts. Integration tests cover case-insensitive emails,
+nullable fields, publication/book scoping, ordering and atomic writes. The refactor adds
+module/layer import checks and preserves the health API contract; auth and content HTTP
+tickets remain pending. See [backend-structure.md](backend-structure.md) for structure and
+[how-to-run.md](how-to-run.md#changing-sql-queries-be-05) for regeneration.
 
 ### BE-06 · Passwords + first admin · S
 

@@ -1,5 +1,5 @@
 // Package apperr defines the errors the domain code returns. The HTTP layer maps them to status
-// codes in one place (httpapi.writeErr), so stores and services never think about HTTP.
+// codes in one place (httpx.WriteErr), so stores and services never think about HTTP.
 //
 // Usage in a store:   return Book{}, fmt.Errorf("book %q: %w", slug, apperr.ErrNotFound)
 // The %w verb wraps the error, so errors.Is(err, apperr.ErrNotFound) is still true upstream.

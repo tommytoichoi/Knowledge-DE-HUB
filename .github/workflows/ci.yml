@@ -34,6 +34,18 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
+      - uses: sqlc-dev/setup-sqlc@v5
+        with:
+          sqlc-version: '1.31.1'
+      - name: Check generated SQL code
+        run: |
+          sqlc generate
+          if [ -n "$(git status --porcelain -- internal/platform/dbgen)" ]; then
+            git diff -- internal/platform/dbgen
+            git status --short -- internal/platform/dbgen
+            echo "Run sqlc generate with v1.31.1 and commit internal/platform/dbgen with the SQL changes."
+            exit 1
+          fi
       - run: test -z "$(gofmt -l .)" || (gofmt -l . && echo "Run gofmt" && exit 1)
       - run: go vet ./...
       - run: go test -race ./...

@@ -15,8 +15,8 @@ import (
 	"os/signal"
 	"time"
 
-	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/config"
-	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/database"
+	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/platform/config"
+	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/platform/postgres"
 )
 
 func main() {
@@ -36,7 +36,7 @@ func run(command string) error {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 
-	m, err := database.NewMigrator(ctx, config.Load().DatabaseURL)
+	m, err := postgres.NewMigrator(ctx, config.Load().DatabaseURL)
 	if err != nil {
 		return err
 	}

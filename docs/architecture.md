@@ -1,7 +1,8 @@
 # Architecture
 
-> Status: Phase 0 (skeleton). This document describes the **target** design; see
-> [roadmap.md](roadmap.md) for what is built so far.
+> Status: backend foundation through BE-05, reorganized as a modular monolith.
+> Target features remain marked as planned. Read [backend-structure.md](backend-structure.md)
+> for the current package layout and [backend-tickets.md](backend-tickets.md) for progress.
 
 ## Goals
 
@@ -120,7 +121,7 @@ Knowledge-DE-HUB/
 │   ├── cmd/migrate/    schema migrations (up / down / status / version)
 │   ├── cmd/ingest/     (planned) Markdown → Postgres importer
 │   ├── migrations/     versioned SQL files, embedded into the binaries
-│   └── internal/       config, database, httpapi, ... (not importable from outside)
+│   └── internal/       app, modules, platform, apperr, testutil
 ├── frontend/           React + Vite + TS
 ├── content/            Markdown notes (the knowledge itself)
 ├── labs/               (Phase 2) one folder per hands-on lab, each with docker-compose
@@ -128,6 +129,37 @@ Knowledge-DE-HUB/
 ├── docker-compose.yml  local Postgres
 └── .github/workflows/  CI
 ```
+
+The module/layer layout, field locations, interface/implementation rules and implemented
+versus scaffolded parts are documented in [backend-structure.md](backend-structure.md).
+
+## Data access (BE-05)
+
+sqlc compiles SQL into typed Go functions: **migration schema + named queries → generated
+models and query methods**. Queries run through the existing pgx pool; sqlc is a development
+tool, so running the API does not need sqlc installed.
+
+- `backend/sqlc.yaml` pins the output layout and uses `pgx/v5`.
+- `backend/queries/*.sql` is the source of queries; `backend/internal/platform/dbgen` is generated and
+  committed. Never edit generated Go files directly. CI uses sqlc **v1.31.1** and rejects drift.
+- `modules/users/repository/impl` and `modules/content/repository/impl` wrap generated queries with operation context and
+  domain errors. Missing rows map to `apperr.ErrNotFound`; unique violations map to
+  `apperr.ErrConflict`, preserving the original Postgres error for diagnostics.
+- Nullable text uses pointers (including `users.password_hash`). Generated rows retain pgx
+  types; repository mappers return module entities with string UUIDs and standard time types.
+  Future controllers must use response DTOs so password hashes cannot be exposed.
+- `GetBookBySlug` / `GetChapterBySlug` include drafts for internal management/import work.
+  `Published` methods require both book and chapter to be published. Access-tier enforcement
+  is still planned in ACC-02; the stores do not authenticate or authorize callers.
+
+For an atomic workflow, call `postgres.WithTx(ctx, pool, func(tx pgx.Tx) error { ... })`
+and create the repository implementations with `userimpl.New(tx)` / `contentimpl.New(tx)` inside the callback. A nil
+callback error commits; an error or panic rolls back. Deferred position constraints are
+checked at commit and mapped to conflict there too.
+
+Repository/transaction integration tests create and drop a separate database per test, using a
+role with `CREATEDB` on the server in `TEST_DATABASE_URL` (which must name a `_test` database).
+This keeps them isolated from the migration tests that drop tables/extensions.
 
 ## Deployment (Phase 3, planned)
 
