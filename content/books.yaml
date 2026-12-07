@@ -1,0 +1,215 @@
+# Seed catalog. Order in this file is the import order. PostgreSQL owns edits after import.
+books:
+  - slug: foundations
+    title: "Foundations"
+    subtitle: "How data systems really work"
+    eyebrow: "Vol. 01"
+    coverColor: "#1E293B"
+    coverTextColor: "#F1F5F9"
+    spineWidth: 48
+    height: 360
+    tilt: 0
+    status: "published"
+    chapters:
+      - slug: oltp-vs-olap
+        title: "OLTP vs OLAP"
+      - slug: de-lifecycle
+        title: "The data engineering lifecycle"
+      - slug: batch-vs-streaming
+        title: "Batch vs streaming"
+      - slug: file-formats
+        title: "File formats: CSV, Parquet, Avro"
+      - slug: distributed-basics
+        title: "Distributed systems basics"
+  - slug: sql
+    title: "SQL"
+    subtitle: "From SELECT to window functions"
+    eyebrow: "Vol. 02"
+    coverColor: "#2563EB"
+    coverTextColor: "#FFFFFF"
+    spineWidth: 36
+    height: 330
+    tilt: 0
+    status: "published"
+    chapters:
+      - slug: sql-joins
+        title: "Joins explained"
+      - slug: sql-aggregations
+        title: "Aggregations & GROUP BY"
+      - slug: sql-window-functions
+        title: "Window functions"
+      - slug: sql-ctes
+        title: "CTEs & recursive queries"
+      - slug: sql-query-plans
+        title: "Query plans & indexes"
+  - slug: data-modeling
+    title: "Data Modeling"
+    subtitle: "Shape data for the questions you ask"
+    eyebrow: "Vol. 03"
+    coverColor: "#E2E8F0"
+    coverTextColor: "#1E293B"
+    spineWidth: 58
+    height: 375
+    tilt: -2.5
+    status: "published"
+    chapters:
+      - slug: normalization
+        title: "Normalization (1NF–3NF)"
+      - slug: star-schema
+        title: "Star & snowflake schema"
+      - slug: scd
+        title: "Slowly changing dimensions"
+      - slug: data-vault
+        title: "Data Vault"
+      - slug: one-big-table
+        title: "One big table"
+  - slug: python
+    title: "Python for DE"
+    subtitle: "Scripts that scale"
+    eyebrow: "Vol. 04"
+    coverColor: "#334155"
+    coverTextColor: "#E2E8F0"
+    spineWidth: 30
+    height: 310
+    tilt: 0
+    status: "published"
+    chapters:
+      - slug: python-essentials
+        title: "Python essentials for DE"
+      - slug: pandas-polars-duckdb
+        title: "Pandas vs Polars vs DuckDB"
+      - slug: python-packaging
+        title: "Packaging & environments"
+      - slug: testing-data-code
+        title: "Testing data code"
+  - slug: batch-processing
+    title: "Batch Processing"
+    subtitle: "Spark and friends"
+    eyebrow: "Vol. 05"
+    coverColor: "#1D4ED8"
+    coverTextColor: "#FFFFFF"
+    spineWidth: 52
+    height: 365
+    tilt: 0
+    status: "published"
+    chapters:
+      - slug: spark-architecture
+        title: "Spark architecture"
+      - slug: spark-partitioning
+        title: "Partitioning & shuffles"
+      - slug: spark-sql
+        title: "Spark SQL & DataFrames"
+      - slug: spark-tuning
+        title: "Tuning Spark jobs"
+  - slug: streaming
+    title: "Streaming"
+    subtitle: "Data that never stops"
+    eyebrow: "Vol. 06"
+    coverColor: "#93C5FD"
+    coverTextColor: "#172554"
+    spineWidth: 40
+    height: 340
+    tilt: 0
+    status: "published"
+    chapters:
+      - slug: kafka-fundamentals
+        title: "Kafka fundamentals"
+      - slug: event-time
+        title: "Event time vs processing time"
+      - slug: exactly-once
+        title: "Exactly-once semantics"
+      - slug: cdc
+        title: "Change Data Capture"
+  - slug: orchestration
+    title: "Orchestration"
+    subtitle: "Pipelines that run on time"
+    eyebrow: "Vol. 07"
+    coverColor: "#475569"
+    coverTextColor: "#F8FAFC"
+    spineWidth: 34
+    height: 350
+    tilt: 0
+    status: "published"
+    chapters:
+      - slug: airflow-concepts
+        title: "Airflow concepts"
+      - slug: dagster-assets
+        title: "Dagster & software-defined assets"
+      - slug: idempotent-pipelines
+        title: "Idempotent pipelines"
+      - slug: backfills
+        title: "Backfills"
+  - slug: warehouses
+    title: "Warehouses & Lakehouses"
+    subtitle: "Where analytics lives"
+    eyebrow: "Vol. 08"
+    coverColor: "#1E3A8A"
+    coverTextColor: "#DBEAFE"
+    spineWidth: 60
+    height: 380
+    tilt: 0
+    status: "published"
+    chapters:
+      - slug: warehouse-vs-lake
+        title: "Warehouse vs data lake"
+      - slug: table-formats
+        title: "Lakehouse: Delta, Iceberg, Hudi"
+      - slug: snowflake-bigquery
+        title: "Snowflake & BigQuery"
+      - slug: dbt
+        title: "dbt for transformations"
+  - slug: cloud
+    title: "Cloud & Infra"
+    subtitle: "Docker, object storage, IaC"
+    eyebrow: "Vol. 09"
+    coverColor: "#CBD5E1"
+    coverTextColor: "#0F172A"
+    spineWidth: 28
+    height: 320
+    tilt: -4
+    status: "published"
+    chapters:
+      - slug: docker-for-de
+        title: "Docker for data engineers"
+      - slug: object-storage
+        title: "Object storage (S3 / GCS)"
+      - slug: iac
+        title: "Infrastructure as code"
+      - slug: cloud-cost
+        title: "Cost awareness"
+  - slug: data-quality
+    title: "Data Quality & Ops"
+    subtitle: "Trust your data"
+    eyebrow: "Vol. 10"
+    coverColor: "#0369A1"
+    coverTextColor: "#FFFFFF"
+    spineWidth: 44
+    height: 355
+    tilt: 0
+    status: "published"
+    chapters:
+      - slug: dq-dimensions
+        title: "Data quality dimensions"
+      - slug: data-tests
+        title: "Testing data (dbt tests, Great Expectations)"
+      - slug: observability-lineage
+        title: "Observability & lineage"
+      - slug: data-contracts
+        title: "Data contracts"
+  - slug: interview-prep
+    title: "Interview Prep"
+    subtitle: "Patterns, systems, stories"
+    eyebrow: "Vol. 11"
+    coverColor: "#DBEAFE"
+    coverTextColor: "#1E3A8A"
+    spineWidth: 38
+    height: 335
+    tilt: 0
+    status: "published"
+    chapters:
+      - slug: sql-interview-patterns
+        title: "SQL interview patterns"
+      - slug: data-system-design
+        title: "System design for data"
+      - slug: behavioral
+        title: "Behavioral questions"

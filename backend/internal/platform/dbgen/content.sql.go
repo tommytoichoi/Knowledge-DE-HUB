@@ -212,6 +212,147 @@ func (q *Queries) GetPublishedChapterBySlug(ctx context.Context, arg GetPublishe
 	return i, err
 }
 
+const listImportBooks = `-- name: ListImportBooks :many
+SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at FROM books ORDER BY position
+`
+
+func (q *Queries) ListImportBooks(ctx context.Context) ([]Book, error) {
+	rows, err := q.db.Query(ctx, listImportBooks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Book{}
+	for rows.Next() {
+		var i Book
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Title,
+			&i.Subtitle,
+			&i.Eyebrow,
+			&i.CoverColor,
+			&i.CoverTextColor,
+			&i.CoverImageUrl,
+			&i.SpineWidth,
+			&i.Height,
+			&i.Tilt,
+			&i.Position,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listImportChapters = `-- name: ListImportChapters :many
+SELECT id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at FROM chapters ORDER BY book_id, position
+`
+
+func (q *Queries) ListImportChapters(ctx context.Context) ([]Chapter, error) {
+	rows, err := q.db.Query(ctx, listImportChapters)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Chapter{}
+	for rows.Next() {
+		var i Chapter
+		if err := rows.Scan(
+			&i.ID,
+			&i.BookID,
+			&i.Slug,
+			&i.Title,
+			&i.Level,
+			&i.Tags,
+			&i.BodyMd,
+			&i.Position,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPublishedBookSummaries = `-- name: ListPublishedBookSummaries :many
+SELECT b.id, b.slug, b.title, b.subtitle, b.eyebrow, b.cover_color, b.cover_text_color, b.cover_image_url, b.spine_width, b.height, b.tilt, b.position, b.status, b.created_at, b.updated_at, count(c.id)::integer AS chapter_count,
+count(c.id) FILTER (WHERE length(btrim(c.body_md, E' \t\r\n')) > 0)::integer AS written_count
+FROM books b LEFT JOIN chapters c ON c.book_id=b.id AND c.status='published'
+WHERE b.status='published' GROUP BY b.id ORDER BY b.position
+`
+
+type ListPublishedBookSummariesRow struct {
+	ID             pgtype.UUID
+	Slug           string
+	Title          string
+	Subtitle       *string
+	Eyebrow        *string
+	CoverColor     string
+	CoverTextColor string
+	CoverImageUrl  *string
+	SpineWidth     int16
+	Height         int16
+	Tilt           float32
+	Position       int32
+	Status         string
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	ChapterCount   int32
+	WrittenCount   int32
+}
+
+func (q *Queries) ListPublishedBookSummaries(ctx context.Context) ([]ListPublishedBookSummariesRow, error) {
+	rows, err := q.db.Query(ctx, listPublishedBookSummaries)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPublishedBookSummariesRow{}
+	for rows.Next() {
+		var i ListPublishedBookSummariesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Title,
+			&i.Subtitle,
+			&i.Eyebrow,
+			&i.CoverColor,
+			&i.CoverTextColor,
+			&i.CoverImageUrl,
+			&i.SpineWidth,
+			&i.Height,
+			&i.Tilt,
+			&i.Position,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ChapterCount,
+			&i.WrittenCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPublishedBooks = `-- name: ListPublishedBooks :many
 SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at FROM books WHERE status = 'published'
 ORDER BY position
@@ -242,6 +383,48 @@ func (q *Queries) ListPublishedBooks(ctx context.Context) ([]Book, error) {
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPublishedChapterSummaries = `-- name: ListPublishedChapterSummaries :many
+SELECT c.id,c.book_id,c.slug,c.title,c.position, length(btrim(c.body_md, E' \t\r\n')) > 0 AS written
+FROM chapters c JOIN books b ON b.id=c.book_id
+WHERE c.book_id=$1 AND c.status='published' AND b.status='published' ORDER BY c.position
+`
+
+type ListPublishedChapterSummariesRow struct {
+	ID       pgtype.UUID
+	BookID   pgtype.UUID
+	Slug     string
+	Title    string
+	Position int32
+	Written  bool
+}
+
+func (q *Queries) ListPublishedChapterSummaries(ctx context.Context, bookID pgtype.UUID) ([]ListPublishedChapterSummariesRow, error) {
+	rows, err := q.db.Query(ctx, listPublishedChapterSummaries, bookID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPublishedChapterSummariesRow{}
+	for rows.Next() {
+		var i ListPublishedChapterSummariesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BookID,
+			&i.Slug,
+			&i.Title,
+			&i.Position,
+			&i.Written,
 		); err != nil {
 			return nil, err
 		}
@@ -291,4 +474,120 @@ func (q *Queries) ListPublishedChapters(ctx context.Context, bookID pgtype.UUID)
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockContentImport = `-- name: LockContentImport :exec
+SELECT pg_advisory_xact_lock(734928401)
+`
+
+func (q *Queries) LockContentImport(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockContentImport)
+	return err
+}
+
+const saveImportedBook = `-- name: SaveImportedBook :one
+INSERT INTO books (slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt,position,status)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+ON CONFLICT (slug) DO UPDATE SET title=EXCLUDED.title,subtitle=EXCLUDED.subtitle,eyebrow=EXCLUDED.eyebrow,
+cover_color=EXCLUDED.cover_color,cover_text_color=EXCLUDED.cover_text_color,cover_image_url=EXCLUDED.cover_image_url,
+spine_width=EXCLUDED.spine_width,height=EXCLUDED.height,tilt=EXCLUDED.tilt,position=EXCLUDED.position,status=EXCLUDED.status
+RETURNING id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at
+`
+
+type SaveImportedBookParams struct {
+	Slug           string
+	Title          string
+	Subtitle       *string
+	Eyebrow        *string
+	CoverColor     string
+	CoverTextColor string
+	CoverImageUrl  *string
+	SpineWidth     int16
+	Height         int16
+	Tilt           float32
+	Position       int32
+	Status         string
+}
+
+func (q *Queries) SaveImportedBook(ctx context.Context, arg SaveImportedBookParams) (Book, error) {
+	row := q.db.QueryRow(ctx, saveImportedBook,
+		arg.Slug,
+		arg.Title,
+		arg.Subtitle,
+		arg.Eyebrow,
+		arg.CoverColor,
+		arg.CoverTextColor,
+		arg.CoverImageUrl,
+		arg.SpineWidth,
+		arg.Height,
+		arg.Tilt,
+		arg.Position,
+		arg.Status,
+	)
+	var i Book
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Title,
+		&i.Subtitle,
+		&i.Eyebrow,
+		&i.CoverColor,
+		&i.CoverTextColor,
+		&i.CoverImageUrl,
+		&i.SpineWidth,
+		&i.Height,
+		&i.Tilt,
+		&i.Position,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const saveImportedChapter = `-- name: SaveImportedChapter :one
+INSERT INTO chapters (book_id,slug,title,level,tags,body_md,position,status)
+VALUES ($1,$2,$3,$4,COALESCE($5::text[],'{}'::text[]),$6,$7,$8)
+ON CONFLICT (slug) DO UPDATE SET title=EXCLUDED.title,level=EXCLUDED.level,tags=EXCLUDED.tags,
+body_md=EXCLUDED.body_md,position=EXCLUDED.position,status=EXCLUDED.status
+RETURNING id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at
+`
+
+type SaveImportedChapterParams struct {
+	BookID   pgtype.UUID
+	Slug     string
+	Title    string
+	Level    *string
+	Tags     []string
+	BodyMd   string
+	Position int32
+	Status   string
+}
+
+func (q *Queries) SaveImportedChapter(ctx context.Context, arg SaveImportedChapterParams) (Chapter, error) {
+	row := q.db.QueryRow(ctx, saveImportedChapter,
+		arg.BookID,
+		arg.Slug,
+		arg.Title,
+		arg.Level,
+		arg.Tags,
+		arg.BodyMd,
+		arg.Position,
+		arg.Status,
+	)
+	var i Chapter
+	err := row.Scan(
+		&i.ID,
+		&i.BookID,
+		&i.Slug,
+		&i.Title,
+		&i.Level,
+		&i.Tags,
+		&i.BodyMd,
+		&i.Position,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }

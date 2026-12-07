@@ -17,9 +17,9 @@
 - [x] BE-08 Auth endpoints
 - [x] BE-09 Role middleware (RBAC)
 - [x] BE-10 Frontend: real sign-in
-- [ ] BE-11 Content import: cmd/ingest
-- [ ] BE-12 Read API (users)
-- [ ] BE-13 Frontend: shelf + reader from the API
+- [x] BE-11 Content import: cmd/ingest
+- [x] BE-12 Read API (users)
+- [x] BE-13 Frontend: shelf + reader from the API
 - [ ] ~~BE-14 Admin: content management~~ → moved to [CNT-01](feature-tickets.md)
 - [ ] BE-15 Admin: user management
 - [ ] BE-16 Admin: monitoring v1
@@ -36,19 +36,31 @@ The frontend already has three audiences ([roles.md](roles.md)). The API has to 
 | **User** | sign in/out, list books, read chapters, (later) own progress |
 | **Admin** | monitoring, content management (books + chapters CRUD), user management |
 
-Current state: foundation and real sign-in through **BE-10** — config, a Postgres pool, health endpoints,
+Current state: foundation, real sign-in and API-backed reading through **BE-13** — config, a Postgres pool, health endpoints,
 HTTP conventions, migrations/schema v1, generated SQL queries, user/content stores and
 transaction support, hidden-password account CLI, server sessions, auth endpoints and real FE login.
-Content HTTP endpoints are still pending. See [auth-flow.md](auth-flow.md) for the implemented flow.
+Content import and published read endpoints now drive the shelf/reader. See [auth-flow.md](auth-flow.md) and [content-flow.md](content-flow.md).
 
-## Latest acceptance — BE-06…BE-10 (2026-12-06)
+## Latest acceptance — BE-11…BE-13 (2026-12-06)
+
+| Ticket | Implemented | Main acceptance evidence |
+|---|---|---|
+| BE-11 | books.yaml; strict frontmatter; transactional CLI; dry-run; preserve edits by default, explicit overwrite | PostgreSQL 17: 11 books/46 chapters, repeat no-op including timestamps, dry-run/preserve/overwrite and rollback |
+| BE-12 | Learner books/list/detail/chapter DTOs; published filtering; scoped chapter lookup | Real-DB HTTP: counts/order, 401/403, unknown/draft/wrong-book 404, live role/active state |
+| BE-13 | TanStack Query hooks; API shelf/TOC/body; loading/error/retry; mock/Markdown bundle removed | Chromium with real CLI accounts/API/DB: login → shelf → reader, flip/scroll, DB edit visible after refresh, settings regression |
+
+Go race tests/vet/build, FE tests/lint/build and the Docker runtime image build passed locally.
+Browser scope focused on the main reading flow; GitHub CI and a full browser/device matrix
+were not run. Import/run instructions and exact boundaries: [content-flow.md](content-flow.md).
+
+## Previous acceptance — BE-06…BE-10 (2026-12-06)
 
 | Ticket | Implemented | Verification |
 |---|---|---|
 | BE-06 | bcrypt cost 12; CLI creates admin/user with hidden password confirmation | Hash/validation tests; actual CLI with a pseudo-terminal in disposable PostgreSQL |
 | BE-07 | 32-byte random token, SHA-256 DB hash, 14-day cookie, live-user session lookup, expiry cleanup tied to API lifecycle | Integration tests: token/hash, cookie flags, expiry, cleanup, inactive/current role |
 | BE-08 | Login/logout/me; IP + email limiter; login/logout audit; atomic session/last-login/audit; cross-origin mutation protection | Real PostgreSQL HTTP tests, race detector, rollback and stale-credential cases |
-| BE-09 | LoadSession, context principal, RequireUser/RequireAdmin and route-group wiring | Middleware tests with both roles, anonymous, DB role changes and inactive accounts; business read/admin endpoints remain BE-12/BE-16 |
+| BE-09 | LoadSession, context principal, RequireUser/RequireAdmin and route-group wiring | Middleware tests with both roles, anonymous, DB role changes and inactive accounts; content reads now mounted in BE-12; admin business endpoints remain BE-16 |
 | BE-10 | Email/password form, async bootstrap, retry for server errors, role redirects, real logout, focus revalidation | FE client tests, lint/build; Chromium smoke for deep link, login, reload, role isolation, failed/successful logout and expiry |
 
 Local tests passed using an isolated PostgreSQL 17 instance and random smoke-server ports.

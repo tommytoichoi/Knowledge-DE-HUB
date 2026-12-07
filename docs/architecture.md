@@ -119,7 +119,7 @@ Knowledge-DE-HUB/
 ├── backend/            Go module
 │   ├── cmd/api/        HTTP API entrypoint
 │   ├── cmd/migrate/    schema migrations (up / down / status / version)
-│   ├── cmd/ingest/     (planned) Markdown → Postgres importer
+│   ├── cmd/ingest/     YAML/Markdown → Postgres importer
 │   ├── migrations/     versioned SQL files, embedded into the binaries
 │   └── internal/       app, modules, platform, apperr, testutil
 ├── frontend/           React + Vite + TS

@@ -69,6 +69,19 @@ docker compose --profile api ps -a   # postgres "Up (healthy)", migrate "Exited 
 ```
 Open <http://localhost:8080/api/v1/health> → `{"status":"ok","database":"up","version":"dev"}`.
 
+### Import the initial bookshelf (once per database)
+
+After building the new API image, from repo root:
+
+```powershell
+docker compose --profile api run --rm --no-deps -T -v "./content:/content:ro" --entrypoint /ingest api --content-dir /content --dry-run
+docker compose --profile api run --rm --no-deps -T -v "./content:/content:ro" --entrypoint /ingest api --content-dir /content
+```
+
+Safe to repeat: existing DB edits are preserved. A new/empty database shows an empty
+shelf until imported. Do not add `--overwrite` unless replacing seed fields is intended.
+Details and native Go commands: [content-flow.md](content-flow.md).
+
 ### 3. UI
 ```powershell
 cd frontend

@@ -1,0 +1,42 @@
+package controller
+
+import (
+	"github.com/go-chi/chi/v5"
+	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/content/service"
+	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/platform/httpx"
+	"net/http"
+)
+
+type ContentController struct{ service service.ContentService }
+
+func NewContentController(service service.ContentService) *ContentController {
+	return &ContentController{service: service}
+}
+func (c *ContentController) ListBooks(w http.ResponseWriter, r *http.Request) {
+	value, err := c.service.ListBooks(r.Context())
+	if err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	write(w, value)
+}
+func (c *ContentController) GetBook(w http.ResponseWriter, r *http.Request) {
+	value, err := c.service.GetBook(r.Context(), chi.URLParam(r, "slug"))
+	if err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	write(w, value)
+}
+func (c *ContentController) GetChapter(w http.ResponseWriter, r *http.Request) {
+	value, err := c.service.GetChapter(r.Context(), chi.URLParam(r, "slug"), chi.URLParam(r, "chapterSlug"))
+	if err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	write(w, value)
+}
+func write(w http.ResponseWriter, value any) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	httpx.WriteJSON(w, http.StatusOK, value)
+}

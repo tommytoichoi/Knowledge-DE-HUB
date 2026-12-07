@@ -44,7 +44,9 @@ nối tiếp trong luồng trên. Luồng đầy đủ được triển khai khi
 backend/
 ├── cmd/
 │   ├── api/main.go
-│   └── migrate/main.go
+│   ├── migrate/main.go
+│   ├── admin/main.go               # Account CLI
+│   └── ingest/main.go              # Content import CLI
 ├── internal/
 │   ├── app/router.go                 # Nối implementation và HTTP routes
 │   ├── modules/
@@ -65,12 +67,12 @@ backend/
 │   │   │   │   └── impl/user_repository.go
 │   │   │   └── service/impl/         # Tạo tài khoản và account lookup
 │   │   ├── content/
-│   │   │   ├── controller/           # Khung cho BE-12 / CNT-01
-│   │   │   ├── dto/                  # Khung cho BE-12 / CNT-01
-│   │   │   ├── entity/               # Book, Chapter
+│   │   │   ├── controller/           # Read endpoints (BE-12); admin CRUD sau
+│   │   │   ├── dto/                  # Read endpoints (BE-12); admin CRUD sau
+│   │   │   ├── entity/               # Book, Chapter, Catalog, summaries
 │   │   │   ├── enum/                 # PublicationStatus, Level
 │   │   │   ├── repository/impl/      # Query implementation và mapper
-│   │   │   └── service/impl/         # Khung, chưa có read/admin use case
+│   │   │   └── service/impl/         # Parse/import và published read use cases
 │   │   └── system/
 │   │       ├── controller/health_controller.go
 │   │       ├── dto/health_response.go
@@ -182,13 +184,13 @@ implementation trong module được import pgx/dbgen/Postgres.
 |---|---|---|
 | System | Health controller, service interface + impl, repository contract, entity và DTO; đã nối API | Các chức năng monitoring nghiệp vụ ở BE-16 |
 | Users | Entity/enum, repository và service interface + impl; tạo tài khoản từ CLI, lookup cho Auth | HTTP quản trị user ở BE-15 |
-| Content | Entity sách/chương, enum, repository interface + impl, mapper và integration tests | Read/admin service, controller và DTO ở BE-12 / CNT-01 |
+| Content | Import YAML/Markdown, published read controller/DTO, service + impl, repository transaction, sqlc và FE Query hooks | Admin CRUD ở CNT-01…CNT-05 |
 | Auth | Controller, DTO/entity/config, service + impl, session repository + impl, cookie, middleware, limiter; FE login thật | Self sign-up/Google login ở ACCT-01…02 |
 | Platform | Hạ tầng và generated code đã chuyển vào thư mục riêng | Thêm theo nhu cầu thực tế |
 
 API giữ health endpoints và có thêm `POST /api/v1/auth/login`, `POST /api/v1/auth/logout`,
 `GET /api/v1/auth/me`. BE-06…BE-10 đã triển khai sau đợt chuyển structure; xem
-[auth-flow.md](auth-flow.md). Content HTTP vẫn chờ BE-12 / CNT-01.
+[auth-flow.md](auth-flow.md). BE-11…BE-13 đã nối content API/import với FE; xem [content-flow.md](content-flow.md).
 
 ## 7. Đổi vị trí code và kiểm tra lỗi thường gặp
 
@@ -210,3 +212,12 @@ API giữ health endpoints và có thêm `POST /api/v1/auth/login`, `POST /api/v
 Nguồn tham khảo: [Go packages và layout](https://go.dev/doc/modules/layout),
 [sqlc](https://docs.sqlc.dev/en/latest/overview/what-is-sqlc.html),
 [pgx](https://pkg.go.dev/github.com/jackc/pgx/v5).
+
+## Content flow (BE-11…BE-13)
+
+Contract JSON nằm ở `content/dto/content.go`; field domain ở `content/entity/`.
+Interface đọc/import ở `content/service/`, implementations ở `content/service/impl/`.
+Repository đọc và import có contract riêng trong `content/repository/`; transaction
+chỉ ở `repository/impl/import_repository.go`. Wiring ở `app/content.go`.
+Catalog seed ở `content/books.yaml` tại repo root. Xem [content-flow.md](content-flow.md)
+để biết quy tắc bảo vệ DB edit và đường đi dữ liệu tới FE.

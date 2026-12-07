@@ -33,6 +33,8 @@ docker compose up -d
 # 2. Start the API  ->  http://localhost:8080/api/v1/health
 cd backend
 go run ./cmd/migrate up
+go run ./cmd/ingest --dry-run
+go run ./cmd/ingest
 go run ./cmd/api
 
 # 3. Start the UI (new terminal)  ->  http://localhost:5173
@@ -82,3 +84,5 @@ frontend/   React app
 content/    Markdown notes — the knowledge itself
 docs/       Architecture, roadmap, ADRs
 ```
+
+Content seed/import and API reader: [docs/content-flow.md](docs/content-flow.md).

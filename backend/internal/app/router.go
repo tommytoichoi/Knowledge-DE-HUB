@@ -10,6 +10,8 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	authcontroller "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/auth/controller"
 	authservice "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/auth/service"
+	contentcontroller "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/content/controller"
+	contentservice "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/content/service"
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/system/controller"
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/system/repository"
 	healthimpl "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/system/service/impl"
@@ -20,6 +22,7 @@ import (
 type Deps struct {
 	DB            repository.HealthRepository
 	Version       string
+	Content       contentservice.ContentService
 	Auth          authservice.AuthService
 	SecureCookies bool
 	Logger        *slog.Logger // optional; defaults to slog.Default()
@@ -64,8 +67,16 @@ func NewRouter(d Deps) http.Handler {
 			r.Post("/auth/login", auth.Login)
 			r.Post("/auth/logout", auth.Logout)
 			r.With(authcontroller.LoadSession(d.Auth), authcontroller.RequireSignedIn).Get("/auth/me", auth.Me)
-			// BE-12 and BE-16 will register their actual endpoints in these role groups.
-			r.Group(func(user chi.Router) { user.Use(authcontroller.LoadSession(d.Auth), authcontroller.RequireUser) })
+			// Learner content reads; the admin module owns its separate management endpoints.
+			r.Group(func(user chi.Router) {
+				user.Use(authcontroller.LoadSession(d.Auth), authcontroller.RequireUser)
+				if d.Content != nil {
+					content := contentcontroller.NewContentController(d.Content)
+					user.Get("/books", content.ListBooks)
+					user.Get("/books/{slug}", content.GetBook)
+					user.Get("/books/{slug}/chapters/{chapterSlug}", content.GetChapter)
+				}
+			})
 			r.Route("/admin", func(admin chi.Router) { admin.Use(authcontroller.LoadSession(d.Auth), authcontroller.RequireAdmin) })
 		}
 	})

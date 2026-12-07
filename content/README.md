@@ -25,3 +25,13 @@ updated: 2026-11-25              # YYYY-MM-DD
 ```
 
 The slug comes from the file name, so there is no `slug` field.
+
+## Importing into PostgreSQL
+
+`books.yaml` assigns chapters to books and defines cover metadata/order. The API
+serves PostgreSQL content; the frontend no longer bundles these Markdown files.
+From `backend/`, run `go run ./cmd/ingest --dry-run`, then `go run ./cmd/ingest`
+with `DATABASE_URL` set. Repeated imports preserve existing DB edits. Use explicit
+`--overwrite` only to replace seed fields; DB-only entries are retained. Missing
+chapter files create empty “soon” placeholders; draft files are hidden from readers.
+See [the content workflow](../docs/content-flow.md) for Docker commands and details.
