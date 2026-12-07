@@ -308,6 +308,9 @@ states; delete `src/data/content.ts`, the `@content` alias and the mock `books.t
 
 ### BE-14 · Admin: content management · L · ➡️ superseded by CNT-01…CNT-05 in [feature-tickets.md](feature-tickets.md)
 
+2026-12-07: CNT-01 core + CNT-02 basic screens delivered; full access fields and
+advanced cover/editor/history remain in their own tickets. [Current admin flow](admin-content-flow.md).
+
 **Endpoints** under `/api/v1/admin`: books and chapters — list (including drafts), create, update,
 delete, reorder, publish/unpublish.
 

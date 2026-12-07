@@ -22,6 +22,7 @@ import (
 type Deps struct {
 	DB            repository.HealthRepository
 	Version       string
+	AdminContent  contentservice.AdminContentService
 	Content       contentservice.ContentService
 	Auth          authservice.AuthService
 	SecureCookies bool
@@ -77,7 +78,12 @@ func NewRouter(d Deps) http.Handler {
 					user.Get("/books/{slug}/chapters/{chapterSlug}", content.GetChapter)
 				}
 			})
-			r.Route("/admin", func(admin chi.Router) { admin.Use(authcontroller.LoadSession(d.Auth), authcontroller.RequireAdmin) })
+			r.Route("/admin", func(admin chi.Router) {
+				admin.Use(authcontroller.LoadSession(d.Auth), authcontroller.RequireAdmin)
+				if d.AdminContent != nil {
+					contentcontroller.NewAdminContentController(d.AdminContent).Register(admin)
+				}
+			})
 		}
 	})
 

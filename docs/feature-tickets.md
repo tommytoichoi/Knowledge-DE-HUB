@@ -19,8 +19,8 @@
 ## Progress
 
 **F1 · Admins publish books** (needs backend M1 + M2)
-- [ ] CNT-01 Books & chapters admin API
-- [ ] CNT-02 Admin content screens
+- [ ] CNT-01 Books & chapters admin API — core CRUD done; access fields remain with ACC/PLN
+- [x] CNT-02 Admin content screens — basic management; cover designer/editor remain CNT-03/CNT-04
 - [ ] CNT-03 Cover designer + image upload
 - [ ] CNT-04 Chapter editor
 - [ ] CNT-05 Chapter revisions (history & restore)
@@ -67,10 +67,29 @@ Area: **BE** = Go API · **FE** = React · **BE+FE** = both.
 
 ---
 
+## Latest delivery — Admin content core (2026-12-07)
+
+Agreed scope: CNT-01 + CNT-02 basic management, without enabling preview/member/plan
+controls before access enforcement exists. [Admin content workflow](admin-content-flow.md).
+
+| Ticket | Current result | Remaining |
+|---|---|---|
+| CNT-01 | Admin-only list/get/create/PATCH/delete, full-list reorder, draft/published, transactional audit, updatedAt conflict protection | access_level / preview_ratio with ACC-01/ACC-02/PLN-01; keep the full ticket unchecked |
+| CNT-02 | `/admin/books`, search/cover thumbnails/status, Details/Cover/Chapters, draft creation/basic Markdown input, publish/unpublish, optimistic reorder, toast, unsaved guard, typed delete | Advanced cover/upload in CNT-03; CodeMirror/live preview/autosave in CNT-04 |
+
+Main-flow verification: Go race integration tests cover CRUD → publish → learner read,
+401/403, wrong-book scope, 409 concurrent saves/reorder, audit rollback and confirmed
+cascade delete. Chromium uses actual CLI-created accounts and a disposable DB to check
+admin → learner reading, unpublish, 409 draft retention/navigation guard and typed delete.
+FE lint/build and Go vet/build passed; remote CI has not been run.
+
 ## F1 — Admins publish books
 
 ### CNT-01 · Books & chapters admin API · M · BE
 Replaces backend ticket BE-14. Under `/api/v1/admin` (admin only):
+
+**2026-12-07:** basic CRUD/reorder/publication/audit/409 is implemented. Access fields below
+remain pending ACC/PLN; the API rejects them rather than offering unenforced plan locks.
 - Books: list (incl. drafts), get, create, update, delete (needs `?confirm=true`), reorder, publish / unpublish.
 - Chapters: same, scoped to a book; `access_level` (`preview|member|plan`), `position`, `status`.
 - Validation: slug lowercase-kebab and unique, required fields, `preview_ratio` between 0 and 1.

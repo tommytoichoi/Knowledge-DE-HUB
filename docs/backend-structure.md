@@ -67,8 +67,8 @@ backend/
 │   │   │   │   └── impl/user_repository.go
 │   │   │   └── service/impl/         # Tạo tài khoản và account lookup
 │   │   ├── content/
-│   │   │   ├── controller/           # Read endpoints (BE-12); admin CRUD sau
-│   │   │   ├── dto/                  # Read endpoints (BE-12); admin CRUD sau
+│   │   │   ├── controller/           # Published read + admin content endpoints
+│   │   │   ├── dto/                  # Published read + admin content endpoints
 │   │   │   ├── entity/               # Book, Chapter, Catalog, summaries
 │   │   │   ├── enum/                 # PublicationStatus, Level
 │   │   │   ├── repository/impl/      # Query implementation và mapper
@@ -184,7 +184,7 @@ implementation trong module được import pgx/dbgen/Postgres.
 |---|---|---|
 | System | Health controller, service interface + impl, repository contract, entity và DTO; đã nối API | Các chức năng monitoring nghiệp vụ ở BE-16 |
 | Users | Entity/enum, repository và service interface + impl; tạo tài khoản từ CLI, lookup cho Auth | HTTP quản trị user ở BE-15 |
-| Content | Import YAML/Markdown, published read controller/DTO, service + impl, repository transaction, sqlc và FE Query hooks | Admin CRUD ở CNT-01…CNT-05 |
+| Content | Import + published read + admin core CRUD/reorder/status/audit/409; FE quản lý sách/chương | Access fields, cover upload/editor/revisions ở ACC/PLN, CNT-03…CNT-05 |
 | Auth | Controller, DTO/entity/config, service + impl, session repository + impl, cookie, middleware, limiter; FE login thật | Self sign-up/Google login ở ACCT-01…02 |
 | Platform | Hạ tầng và generated code đã chuyển vào thư mục riêng | Thêm theo nhu cầu thực tế |
 
@@ -221,3 +221,5 @@ Repository đọc và import có contract riêng trong `content/repository/`; tr
 chỉ ở `repository/impl/import_repository.go`. Wiring ở `app/content.go`.
 Catalog seed ở `content/books.yaml` tại repo root. Xem [content-flow.md](content-flow.md)
 để biết quy tắc bảo vệ DB edit và đường đi dữ liệu tới FE.
+
+Admin core đã có service/repository contract + impl riêng trong module content; xem [admin-content-flow.md](admin-content-flow.md).

@@ -103,7 +103,7 @@ at most 72 UTF-8 bytes). Use your own email/name; never pass passwords in flags 
 The CLI needs an interactive terminal, so do not use `-T`.
 
 Open `/login`, enter email/password. **Learner** lands on `/`; **Admin** lands on `/admin`
-and has no reading area. Sign out from the account menu before switching accounts.
+and has no reading area. Sign out from the account menu before switching accounts. Admin can now open `/admin/books` to manage drafts, chapters and publication; see [admin-content-flow.md](admin-content-flow.md).
 Sessions use a server cookie and survive refresh; the demo role picker is removed.
 There is no public sign-up yet (ACCT-01). Full behavior: [auth-flow.md](auth-flow.md).
 

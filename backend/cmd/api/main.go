@@ -52,7 +52,7 @@ func run() error {
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           app.NewRouter(app.Deps{DB: pool, Version: version, Auth: auth, Content: app.NewContentService(pool), SecureCookies: cfg.Env == "prod"}),
+		Handler:           app.NewRouter(app.Deps{DB: pool, Version: version, Auth: auth, Content: app.NewContentService(pool), AdminContent: app.NewAdminContentService(pool), SecureCookies: cfg.Env == "prod"}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

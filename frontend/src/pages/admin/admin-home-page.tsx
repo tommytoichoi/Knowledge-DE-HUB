@@ -1,17 +1,21 @@
-import { LayoutDashboard } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
+import { ArrowRight, Library } from 'lucide-react'
 import { EmptyState, PageHeader } from '@/components/empty-state'
-
-/** Admin home — content to be defined. */
+import { primaryAction } from '@/features/admin-content/components'
 export function AdminHomePage() {
   return (
     <>
       <PageHeader eyebrow="Admin" title="Overview" />
       <EmptyState
-        icon={LayoutDashboard}
-        title="Nothing to manage yet"
-        description="This is the admin area: monitoring, managing content (books and chapters) and managing people. The tools will appear here once they are defined."
-        hint="Add admin pages: src/router.tsx (adminRoute) + src/config/navigation.ts (ADMIN_NAV)"
-      />
+        icon={Library}
+        title="Prepare the next chapter"
+        description="Create draft books, organize chapters and publish them to the learner shelf."
+      >
+        <Link to="/admin/books" className={primaryAction}>
+          Manage books
+          <ArrowRight className="size-4" aria-hidden="true" />
+        </Link>
+      </EmptyState>
     </>
   )
 }

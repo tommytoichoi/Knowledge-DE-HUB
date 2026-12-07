@@ -1,7 +1,19 @@
-import { createRootRouteWithContext, createRoute, createRouter, Outlet, redirect } from '@tanstack/react-router'
-import { ROLE_HOME, type AuthContextValue, type Role } from '@/auth/auth-context'
+import {
+  createRootRouteWithContext,
+  createRoute,
+  createRouter,
+  Outlet,
+  redirect,
+} from '@tanstack/react-router'
+import {
+  ROLE_HOME,
+  type AuthContextValue,
+  type Role,
+} from '@/auth/auth-context'
 import { AdminLayout } from '@/layouts/admin-layout'
 import { UserLayout } from '@/layouts/user-layout'
+import { AdminBooksPage } from '@/pages/admin/admin-books-page'
+import { AdminBookPage } from '@/pages/admin/admin-book-page'
 import { AdminHomePage } from '@/pages/admin/admin-home-page'
 import { BookPage } from '@/pages/book-page'
 import { NotFoundPage } from '@/pages/status-pages'
@@ -25,7 +37,8 @@ interface RouterContext {
   auth: AuthContextValue
 }
 
-const optionalString = (v: unknown) => (typeof v === 'string' && v !== '' ? v : undefined)
+const optionalString = (v: unknown) =>
+  typeof v === 'string' && v !== '' ? v : undefined
 
 /**
  * Route guard: signed out → /login (and come back afterwards);
@@ -45,7 +58,9 @@ const rootRoute = createRootRouteWithContext<RouterContext>()({
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/login',
-  validateSearch: (s: Record<string, unknown>): { redirect?: string } => ({ redirect: optionalString(s.redirect) }),
+  validateSearch: (s: Record<string, unknown>): { redirect?: string } => ({
+    redirect: optionalString(s.redirect),
+  }),
   component: LoginPage,
 })
 
@@ -53,23 +68,30 @@ const loginRoute = createRoute({
 const shelfRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  beforeLoad: ({ context, location }) => ensureRole(context.auth, location.href, 'user'),
-  validateSearch: (s: Record<string, unknown>): { book?: string } => ({ book: optionalString(s.book) }),
+  beforeLoad: ({ context, location }) =>
+    ensureRole(context.auth, location.href, 'user'),
+  validateSearch: (s: Record<string, unknown>): { book?: string } => ({
+    book: optionalString(s.book),
+  }),
   component: ShelfPage,
 })
 
 const bookRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/books/$bookSlug',
-  beforeLoad: ({ context, location }) => ensureRole(context.auth, location.href, 'user'),
-  validateSearch: (s: Record<string, unknown>): { chapter?: string } => ({ chapter: optionalString(s.chapter) }),
+  beforeLoad: ({ context, location }) =>
+    ensureRole(context.auth, location.href, 'user'),
+  validateSearch: (s: Record<string, unknown>): { chapter?: string } => ({
+    chapter: optionalString(s.chapter),
+  }),
   component: BookPage,
 })
 
 const userRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/me',
-  beforeLoad: ({ context, location }) => ensureRole(context.auth, location.href, 'user'),
+  beforeLoad: ({ context, location }) =>
+    ensureRole(context.auth, location.href, 'user'),
   component: UserLayout,
 })
 
@@ -83,7 +105,8 @@ const userHomeRoute = createRoute({
 const adminRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/admin',
-  beforeLoad: ({ context, location }) => ensureRole(context.auth, location.href, 'admin'),
+  beforeLoad: ({ context, location }) =>
+    ensureRole(context.auth, location.href, 'admin'),
   component: AdminLayout,
 })
 
@@ -93,12 +116,23 @@ const adminHomeRoute = createRoute({
   component: AdminHomePage,
 })
 
+const adminBooksRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: '/books',
+  component: AdminBooksPage,
+})
+const adminBookRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: '/books/$bookSlug',
+  component: AdminBookPage,
+})
+
 const routeTree = rootRoute.addChildren([
   shelfRoute,
   bookRoute,
   loginRoute,
   userRoute.addChildren([userHomeRoute]),
-  adminRoute.addChildren([adminHomeRoute]),
+  adminRoute.addChildren([adminHomeRoute, adminBooksRoute, adminBookRoute]),
 ])
 
 export const router = createRouter({

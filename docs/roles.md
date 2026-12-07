@@ -63,4 +63,4 @@ same isolation itself: user endpoints reject admins, admin endpoints reject user
 
 The implemented `users` and `sessions` tables are in `backend/migrations/00001_init.sql`.
 The API reloads active status and role from PostgreSQL; client role state is not authorization.
-Read/admin business endpoints will use these middleware groups as their own tickets ship.
+Read endpoints (BE-12) and basic admin content endpoints (CNT-01 core) now use these groups. Admin books/screens: [admin-content-flow.md](admin-content-flow.md).

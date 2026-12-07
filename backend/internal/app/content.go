@@ -13,3 +13,7 @@ func NewContentService(pool *pgxpool.Pool) service.ContentService {
 func NewImportService(pool *pgxpool.Pool) service.ImportService {
 	return contentimpl.NewImportService(contentrepo.NewImportRepository(pool))
 }
+
+func NewAdminContentService(pool *pgxpool.Pool) service.AdminContentService {
+	return contentimpl.NewAdminContentService(contentrepo.NewAdminContentRepository(pool))
+}

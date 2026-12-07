@@ -65,8 +65,8 @@ inactive có cùng response 401. Account không có mật khẩu dùng dummy bcr
 tự unknown account. Login và logout được audit; token/mật khẩu không vào audit.
 
 Middleware load session lấy role/name/is_active từ DB mỗi request. `RequireUser`
-chỉ chấp nhận role `user`; `RequireAdmin` chỉ chấp nhận `admin`. Chưa có endpoint
-nghiệp vụ sách/admin overview: các controller đó vẫn chờ BE-12/BE-16. Middleware
+chỉ chấp nhận role `user`; `RequireAdmin` chỉ chấp nhận `admin`. Read API và admin
+content core đã có; admin overview vẫn chờ BE-16. Middleware
 được kiểm tra trên các route test, không tạo API giả chỉ để thể hiện phân quyền.
 
 API cleanup session hết hạn lúc khởi động và mỗi giờ; context bị hủy khi API tắt.
