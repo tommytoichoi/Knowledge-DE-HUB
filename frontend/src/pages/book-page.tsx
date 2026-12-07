@@ -1,10 +1,11 @@
-import { useCallback, useLayoutEffect, useState, type CSSProperties } from 'react'
+import { useCallback, useLayoutEffect, useState, type ComponentProps, type CSSProperties } from 'react'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { ArrowLeft, ArrowRight, BookOpen, FilePlus2, PanelLeftClose, PanelLeftOpen, ScrollText, X } from 'lucide-react'
 import { AccountMenu } from '@/components/account-menu'
 import { ApiStatus } from '@/components/api-status'
-import { findBook, type Chapter, type ShelfBook } from '@/data/books'
-import { notes } from '@/data/content'
+import type { Chapter, ReaderBook as ShelfBook } from '@/features/content/types'
+import { useBook, useBookChapters, useChapter } from '@/features/content/queries'
+import { ContentError, ContentLoading } from '@/features/content/content-state'
 import { cn } from '@/lib/utils'
 import { ChapterFlow } from '@/reader/chapter-content'
 import { PagedReader } from '@/reader/paged-reader'
@@ -41,9 +42,16 @@ function useReaderTheme(theme: ReaderTheme) {
 /** Reader: table of contents + the book, as turning pages (default) or one scrolling chapter. */
 export function BookPage() {
   const { bookSlug } = route.useParams()
+  const query = useBook(bookSlug)
+  if (query.error) return <ContentError error={query.error} retry={() => { void query.refetch() }} />
+  if (query.isPending || !query.data) return <ContentLoading label="Loading contents…" />
+  if (!query.data.chapters.length) return <div className="grid min-h-dvh place-content-center gap-4 px-6 text-center"><p>No published chapters yet.</p><Link to="/">Back to the shelf</Link></div>
+  return <BookReader key={bookSlug} book={query.data} />
+}
+
+function BookReader({ book }: { book: ShelfBook }) {
   const { chapter: chapterSlug } = route.useSearch()
   const navigate = route.useNavigate()
-  const book = findBook(bookSlug)
   const [settings, update] = useReadingSettings()
   useReaderTheme(settings.theme)
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)')
@@ -58,10 +66,8 @@ export function BookPage() {
     [chapterSlug, navigate],
   )
 
-  if (!book) return <BookNotFound />
-
   const found = chapterSlug ? book.chapters.findIndex((c) => c.slug === chapterSlug) : -1
-  const index = Math.max(0, found >= 0 ? found : book.chapters.findIndex((c) => notes[c.slug])) // default: first written
+  const index = Math.max(0, found >= 0 ? found : book.chapters.findIndex((c) => c.written)) // default: first written
   const chapter = book.chapters[index]
   const paged = settings.layout === 'pages'
 
@@ -154,7 +160,7 @@ export function BookPage() {
               </div>
             </>
           )}
-          <PagedReader
+          <BookPages
             book={book}
             chapter={chapter.slug}
             onChapterInView={onChapterInView}
@@ -167,16 +173,7 @@ export function BookPage() {
         <div className="mx-auto grid w-full max-w-7xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[300px_minmax(0,1fr)] lg:py-10">
           <ChapterSidebar book={book} activeIndex={index} className="reader-chrome lg:sticky lg:top-20" />
           <main className="min-w-0 space-y-6">
-            {notes[chapter.slug] ? (
-              <article
-                className="bento reader-column py-8 sm:py-12"
-                style={{ paddingInline: `clamp(20px, 5vw, ${MARGIN_PX[settings.margins] + 16}px)` }}
-              >
-                <ChapterFlow slug={chapter.slug} index={index} note={notes[chapter.slug]} className="mx-auto max-w-[72ch]" />
-              </article>
-            ) : (
-              <ComingSoon chapter={chapter} index={index} />
-            )}
+            <ScrollChapter book={book} chapter={chapter} index={index} margins={settings.margins} />
             <ChapterPager book={book} index={index} />
           </main>
         </div>
@@ -211,7 +208,7 @@ function ChapterSidebar({
           <ol className="space-y-0.5">
             {book.chapters.map((c, i) => {
               const active = i === activeIndex
-              const written = Boolean(notes[c.slug])
+              const written = c.written
               return (
                 <li key={c.slug}>
                   <Link
@@ -254,8 +251,7 @@ function ComingSoon({ chapter, index }: { chapter: Chapter; index: number }) {
         Chapter {pad2(index + 1)} · not written yet
       </p>
       <h1 className="font-display text-4xl font-medium tracking-tight">{chapter.title}</h1>
-      <p className="max-w-prose text-muted-foreground">This page is still blank. Write it as Markdown and it will show up here:</p>
-      <code className="rounded-xl bg-muted px-3 py-2 font-mono text-sm">content/{chapter.slug}.md</code>
+      <p className="max-w-prose text-muted-foreground">This chapter is being prepared. Check back soon.</p>
     </section>
   )
 }
@@ -295,14 +291,18 @@ function ChapterPager({ book, index }: { book: ShelfBook; index: number }) {
   )
 }
 
-function BookNotFound() {
-  return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background px-4 text-center">
-      <p className="font-mono text-xs uppercase tracking-[0.2em] text-muted-foreground">404</p>
-      <h1 className="font-display text-4xl">This book isn't on the shelf</h1>
-      <Link to="/" className="rounded-full bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground">
-        Back to the shelf
-      </Link>
-    </div>
-  )
+function BookPages(props: Omit<ComponentProps<typeof PagedReader>, 'notes'>) {
+  const chapters = useBookChapters(props.book)
+  if (chapters.error) return <div className="min-w-0 flex-1 overflow-auto"><ContentError error={chapters.error} retry={chapters.retry} /></div>
+  if (chapters.pending) return <ContentLoading label="Loading chapters…" />
+  return <PagedReader {...props} notes={chapters.notes} />
+}
+function ScrollChapter({ book, chapter, index, margins }: { book: ShelfBook; chapter: Chapter; index: number; margins: keyof typeof MARGIN_PX }) {
+  const query = useChapter(book.slug, chapter.slug, chapter.written)
+  if (!chapter.written) return <ComingSoon chapter={chapter} index={index} />
+  if (query.error) return <ContentError error={query.error} retry={() => { void query.refetch() }} />
+  if (query.isPending || !query.data) return <ContentLoading label="Loading chapter…" />
+  return <article className="bento reader-column py-8 sm:py-12" style={{ paddingInline: `clamp(20px, 5vw, ${MARGIN_PX[margins] + 16}px)` }}>
+    <ChapterFlow slug={chapter.slug} index={index} note={query.data} className="mx-auto max-w-[72ch]" />
+  </article>
 }

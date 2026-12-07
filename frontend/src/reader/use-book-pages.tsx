@@ -4,8 +4,7 @@ import { ChapterFlow } from './chapter-content'
 import { paginateChapter, stubPage } from './paginate'
 import { MARGIN_PX, type ReadingSettings } from './reading-settings'
 import type { ContentAnchor, Page, PageGeometry } from './types'
-import type { Chapter } from '@/data/books'
-import type { Note } from '@/data/content'
+import type { Chapter, Note } from '@/features/content/types'
 
 /** Page size for a reading stage of `w × h` px. Two-page spread when there is room. */
 export function computeGeometry(w: number, h: number, margins: ReadingSettings['margins']): PageGeometry | null {
@@ -67,7 +66,7 @@ export function useBookPages(chapters: Chapter[], notes: Record<string, Note>, g
       out.push(...(el ? paginateChapter(el, c.slug, i, contentH) : [stubPage(c.slug, i)]))
     })
     setPages(out)
-  }, [chapters, contentW, contentH, typography, fontsTick])
+  }, [chapters, notes, contentW, contentH, typography, fontsTick])
 
   const refs = useMemo(() => {
     const map: Record<string, (el: HTMLDivElement | null) => void> = {}

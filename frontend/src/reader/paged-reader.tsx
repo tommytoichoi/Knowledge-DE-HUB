@@ -13,11 +13,11 @@ import { PageFace, type BookMeta } from './page-face'
 import type { ReaderMargins } from './reading-settings'
 import type { ContentAnchor, PageGeometry } from './types'
 import { computeGeometry, useBookPages } from './use-book-pages'
-import type { ShelfBook } from '@/data/books'
-import { notes } from '@/data/content'
+import type { ReaderBook as ShelfBook, Note } from '@/features/content/types'
 import { cn } from '@/lib/utils'
 
 interface Props {
+  notes: Record<string, Note>
   book: ShelfBook
   /** Chapter from the URL. Changing it (TOC link, back button) plays the ordered flip to it. */
   chapter: string
@@ -32,7 +32,7 @@ const turnButton =
   'absolute top-1/2 z-10 hidden sm:inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full border bg-card/85 text-foreground shadow-sm backdrop-blur transition-[background-color,opacity] hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-0'
 
 /** Pages mode: the book on a desk, page turns and a compact page counter. */
-export function PagedReader({ book, chapter, onChapterInView, typography, margins, reducedMotion }: Props) {
+export function PagedReader({ notes, book, chapter, onChapterInView, typography, margins, reducedMotion }: Props) {
   const stageRef = useRef<HTMLDivElement>(null)
   const [stage, setStage] = useState({ w: 0, h: 0 })
 

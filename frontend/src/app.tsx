@@ -1,14 +1,18 @@
 import { useEffect } from 'react'
 import { RouterProvider } from '@tanstack/react-router'
+import { QueryClientProvider } from '@tanstack/react-query'
+import { queryClient } from '@/features/content/query-client'
 import { AuthProvider } from '@/auth/auth-provider'
 import { useAuth } from '@/auth/auth-context'
 import { router } from '@/router'
 
 export function App() {
   return (
-    <AuthProvider>
-      <RoutedApp />
-    </AuthProvider>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <RoutedApp />
+      </AuthProvider>
+    </QueryClientProvider>
   )
 }
 

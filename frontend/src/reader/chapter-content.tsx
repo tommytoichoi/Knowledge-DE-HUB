@@ -4,7 +4,7 @@ import remarkGfm from 'remark-gfm'
 import type { Element, Root } from 'hast'
 import { blockId } from './anchors'
 import { pad2, READER_PROSE } from './prose'
-import type { Note } from '@/data/content'
+import type { Note } from '@/features/content/types'
 import { cn } from '@/lib/utils'
 
 /**

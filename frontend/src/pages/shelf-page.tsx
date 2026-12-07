@@ -6,8 +6,9 @@ import { AccountMenu } from '@/components/account-menu'
 import { ApiStatus } from '@/components/api-status'
 import { DataPlantBackground } from '@/components/data-plant-background'
 import { ThemeToggle } from '@/components/theme-toggle'
-import { BOOKS, type ShelfBook } from '@/data/books'
-import { notes } from '@/data/content'
+import type { ShelfBook } from '@/features/content/types'
+import { useBooks, useBook } from '@/features/content/queries'
+import { ContentError, ContentLoading } from '@/features/content/content-state'
 
 const route = getRouteApi('/')
 
@@ -50,7 +51,9 @@ function useShelfLayout(ref: RefObject<HTMLElement | null>) {
 export function ShelfPage() {
   const { book } = route.useSearch()
   const navigate = useNavigate()
-  const initialIndex = Math.max(0, BOOKS.findIndex((b) => b.slug === book))
+  const query = useBooks()
+  const books = query.data ?? []
+  const initialIndex = Math.max(0, books.findIndex((b) => b.slug === book))
   const pageRef = useRef<HTMLDivElement>(null)
   const layout = useShelfLayout(pageRef)
 
@@ -87,13 +90,16 @@ export function ShelfPage() {
         </nav>
       </header>
 
-      <BookCarousel3D
-        books={BOOKS}
+      {query.error ? <div className="absolute inset-0 z-10 flex items-center justify-center"><ContentError error={query.error} retry={() => { void query.refetch() }} /></div>
+        : query.isPending ? <div className="absolute inset-0 z-10 flex items-center justify-center"><ContentLoading /></div>
+          : books.length === 0 ? <p role="status" className="absolute inset-0 z-10 flex items-center justify-center text-muted-foreground">No published books yet.</p>
+            : <BookCarousel3D
+        books={books}
         initialIndex={initialIndex}
         renderPage={(_, i, isOpen) => (
-          <OpenBookPage book={BOOKS[i]} isOpen={isOpen} onRead={() => openReader(BOOKS[i])} />
+          <OpenBookPage book={books[i]} isOpen={isOpen} onRead={() => openReader(books[i])} />
         )}
-      />
+      />}
 
       <p className="pointer-events-none absolute inset-x-0 bottom-3 z-20 text-center font-mono text-[11px] tracking-wide text-muted-foreground">
         Scroll, drag or use ← → to browse · click a book twice to open it
@@ -104,24 +110,27 @@ export function ShelfPage() {
 
 /** The page revealed when a book swings open on the shelf. Always light, like paper. */
 function OpenBookPage({ book, isOpen, onRead }: { book: ShelfBook; isOpen: boolean; onRead: () => void }) {
-  const written = book.chapters.filter((c) => notes[c.slug]).length
+  const detail = useBook(book.slug, isOpen)
+  const chapters = detail.data?.chapters ?? []
 
   return (
     <div className="flex h-full flex-col text-left">
       <div className="bc-page-eyebrow">{book.eyebrow} · Contents</div>
       <h3 className="bc-page-title">{book.title}</h3>
       <div className="bc-page-rule" />
+      {isOpen && detail.isPending && <p role="status" className="text-xs text-slate-500">Loading contents…</p>}
+      {detail.error && <p role="alert" className="text-xs text-slate-600">Contents unavailable. Open the reader to try again.</p>}
       <ol className="space-y-1.5 text-[12px] leading-snug text-slate-600">
-        {book.chapters.slice(0, 5).map((c, i) => (
+        {chapters.slice(0, 5).map((c, i) => (
           <li key={c.slug} className="flex gap-2">
             <span className="font-mono text-slate-400">{String(i + 1).padStart(2, '0')}</span>
-            <span className={notes[c.slug] ? 'text-slate-900' : undefined}>{c.title}</span>
+            <span className={c.written ? 'text-slate-900' : undefined}>{c.title}</span>
           </li>
         ))}
       </ol>
       <div className="mt-auto">
         <p className="mb-3 font-mono text-[10px] uppercase tracking-widest text-slate-400">
-          {written}/{book.chapters.length} chapters written
+          {book.writtenCount}/{book.chapterCount} chapters written
         </p>
         <button
           type="button"
