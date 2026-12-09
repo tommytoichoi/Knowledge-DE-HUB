@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import { ChevronLeft, ChevronRight, LoaderCircle } from 'lucide-react'
 import {
   anchorToPage,
@@ -8,7 +15,12 @@ import {
   viewOfPage,
   visiblePages,
 } from './anchors'
-import { FlipBook, type FaceRef, type FlipBookHandle, type Side } from './flip-book'
+import {
+  FlipBook,
+  type FaceRef,
+  type FlipBookHandle,
+  type Side,
+} from './flip-book'
 import { PageFace, type BookMeta } from './page-face'
 import type { ReaderMargins } from './reading-settings'
 import type { ContentAnchor, PageGeometry } from './types'
@@ -17,6 +29,8 @@ import type { ReaderBook as ShelfBook, Note } from '@/features/content/types'
 import { cn } from '@/lib/utils'
 
 interface Props {
+  chapterOffset?: number
+  keyboardEnabled?: boolean
   notes: Record<string, Note>
   book: ShelfBook
   /** Chapter from the URL. Changing it (TOC link, back button) plays the ordered flip to it. */
@@ -32,7 +46,17 @@ const turnButton =
   'absolute top-1/2 z-10 hidden sm:inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-full border bg-card/85 text-foreground shadow-sm backdrop-blur transition-[background-color,opacity] hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-0'
 
 /** Pages mode: the book on a desk, page turns and a compact page counter. */
-export function PagedReader({ notes, book, chapter, onChapterInView, typography, margins, reducedMotion }: Props) {
+export function PagedReader({
+  notes,
+  book,
+  chapter,
+  onChapterInView,
+  typography,
+  margins,
+  reducedMotion,
+  chapterOffset = 0,
+  keyboardEnabled = true,
+}: Props) {
   const stageRef = useRef<HTMLDivElement>(null)
   const [stage, setStage] = useState({ w: 0, h: 0 })
 
@@ -50,9 +74,18 @@ export function PagedReader({ notes, book, chapter, onChapterInView, typography,
   // same numbers → same object, so pagination only re-runs when the page really changed
   const g = computeGeometry(stage.w, stage.h, margins)
   const geometryKey = g ? JSON.stringify(g) : ''
-  const geometry = useMemo(() => (geometryKey ? (JSON.parse(geometryKey) as PageGeometry) : null), [geometryKey])
+  const geometry = useMemo(
+    () => (geometryKey ? (JSON.parse(geometryKey) as PageGeometry) : null),
+    [geometryKey],
+  )
 
-  const { pages, measurer } = useBookPages(book.chapters, notes, geometry, typography)
+  const { pages, measurer } = useBookPages(
+    book.chapters,
+    notes,
+    geometry,
+    typography,
+    chapterOffset,
+  )
   const spread = geometry?.spread ?? false
   const maxView = lastView(pages.length, spread)
 
@@ -88,7 +121,9 @@ export function PagedReader({ notes, book, chapter, onChapterInView, typography,
   const frontPage = useCallback(
     (v: number) => {
       const p = anchorToPage(pages, anchorRef.current)
-      return visiblePages(v, spread, pages.length).includes(p) ? p : primaryPage(v)
+      return visiblePages(v, spread, pages.length).includes(p)
+        ? p
+        : primaryPage(v)
     },
     [pages, spread, primaryPage],
   )
@@ -100,7 +135,10 @@ export function PagedReader({ notes, book, chapter, onChapterInView, typography,
       const page = pages[frontPage(v)]
       if (!page) return
       // keep the exact anchor while its page is still visible (e.g. after a TOC jump)
-      if (anchorToPage(pages, anchorRef.current) !== frontPage(v) || page.chapter !== anchorRef.current.chapter) {
+      if (
+        anchorToPage(pages, anchorRef.current) !== frontPage(v) ||
+        page.chapter !== anchorRef.current.chapter
+      ) {
         anchorRef.current = page.start
       }
       onChapterInView(page.chapter)
@@ -114,7 +152,12 @@ export function PagedReader({ notes, book, chapter, onChapterInView, typography,
       anchorRef.current = chapterStart(chapter)
       return
     }
-    if (visiblePages(viewRef.current, spread, pages.length).some((p) => pages[p]?.chapter === chapter)) return
+    if (
+      visiblePages(viewRef.current, spread, pages.length).some(
+        (p) => pages[p]?.chapter === chapter,
+      )
+    )
+      return
     const first = chapterFirstPage(pages, chapter)
     if (first < 0) return
     anchorRef.current = chapterStart(chapter)
@@ -123,10 +166,16 @@ export function PagedReader({ notes, book, chapter, onChapterInView, typography,
 
   // Keyboard: ← → (and PageUp/PageDown, Home/End) anywhere outside form controls and dialogs.
   useEffect(() => {
+    if (!keyboardEnabled) return
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return
       const t = e.target as HTMLElement | null
-      if (t?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]')) return
+      if (
+        t?.closest(
+          'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]',
+        )
+      )
+        return
       const book = flipRef.current
       if (!book) return
       if (e.key === 'ArrowRight' || e.key === 'PageDown') book.turn(1)
@@ -138,7 +187,7 @@ export function PagedReader({ notes, book, chapter, onChapterInView, typography,
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [keyboardEnabled])
 
   const meta = useMemo<BookMeta>(
     () => ({
@@ -146,7 +195,9 @@ export function PagedReader({ notes, book, chapter, onChapterInView, typography,
       color: book.color,
       textColor: book.textColor,
       eyebrow: book.eyebrow,
-      chapterTitles: Object.fromEntries(book.chapters.map((c) => [c.slug, c.title])),
+      chapterTitles: Object.fromEntries(
+        book.chapters.map((c) => [c.slug, c.title]),
+      ),
     }),
     [book],
   )
@@ -155,9 +206,21 @@ export function PagedReader({ notes, book, chapter, onChapterInView, typography,
     (face: FaceRef, side: Side) =>
       geometry ? (
         typeof face === 'number' ? (
-          <PageFace variant="page" page={pages[face]} index={face} side={side} geometry={geometry} book={meta} />
+          <PageFace
+            variant="page"
+            page={pages[face]}
+            index={face}
+            side={side}
+            geometry={geometry}
+            book={meta}
+          />
         ) : (
-          <PageFace variant={face} side={side} geometry={geometry} book={meta} />
+          <PageFace
+            variant={face}
+            side={side}
+            geometry={geometry}
+            book={meta}
+          />
         )
       ) : null,
     [pages, geometry, meta],
@@ -166,7 +229,9 @@ export function PagedReader({ notes, book, chapter, onChapterInView, typography,
   // ── Page counter ──
   const vis = visiblePages(view, spread, pages.length)
   const front = pages[frontPage(view)]
-  const frontTitle = front ? (book.chapters[front.chapterIndex]?.title ?? '') : ''
+  const frontTitle = front
+    ? (book.chapters.find((c) => c.slug === front.chapter)?.title ?? '')
+    : ''
   const pageLabel = vis.length ? vis.map((p) => p + 1).join('–') : '—'
   const ready = geometry && pages.length > 0
 
@@ -193,7 +258,10 @@ export function PagedReader({ notes, book, chapter, onChapterInView, typography,
           </div>
         ) : (
           <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
-            <LoaderCircle className="size-6 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+            <LoaderCircle
+              className="size-6 animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
             <span className="sr-only">Laying out pages…</span>
           </div>
         )}
@@ -227,7 +295,10 @@ export function PagedReader({ notes, book, chapter, onChapterInView, typography,
               >
                 <ChevronLeft className="size-4" aria-hidden="true" />
               </button>
-              <p className="rounded-full bg-background/80 px-2 py-1 font-mono text-xs tabular-nums text-muted-foreground" aria-hidden="true">
+              <p
+                className="rounded-full bg-background/80 px-2 py-1 font-mono text-xs tabular-nums text-muted-foreground"
+                aria-hidden="true"
+              >
                 {pageLabel} / {pages.length}
               </p>
               <button
@@ -244,7 +315,9 @@ export function PagedReader({ notes, book, chapter, onChapterInView, typography,
         )}
       </div>
       <p className="sr-only" aria-live="polite">
-        {ready ? `${vis.length > 1 ? 'Pages' : 'Page'} ${pageLabel} of ${pages.length}. ${frontTitle}` : ''}
+        {ready
+          ? `${vis.length > 1 ? 'Pages' : 'Page'} ${pageLabel} of ${pages.length}. ${frontTitle}`
+          : ''}
       </p>
     </div>
   )

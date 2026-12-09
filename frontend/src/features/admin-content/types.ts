@@ -3,12 +3,16 @@ export type PublicationStatus = 'draft' | 'published'
 export interface Version {
   updatedAt: string
 }
-export interface AdminBook extends BookResponse, Version {
+export interface Publication {
+  publishedAt?: string
+  hasUnpublishedChanges: boolean
+}
+export interface AdminBook extends BookResponse, Version, Publication {
   id: string
   position: number
   status: PublicationStatus
 }
-export interface AdminChapterSummary extends Version {
+export interface AdminChapterSummary extends Version, Publication {
   id: string
   slug: string
   title: string
@@ -19,7 +23,7 @@ export interface AdminChapterSummary extends Version {
 export interface AdminBookDetail extends AdminBook {
   chapters: AdminChapterSummary[]
 }
-export interface AdminChapter extends Version {
+export interface AdminChapter extends Version, Publication {
   id: string
   slug: string
   title: string
@@ -29,6 +33,15 @@ export interface AdminChapter extends Version {
   tags: string[]
   bodyMd: string
 }
+export interface CoverInput {
+  coverColor: string
+  coverTextColor: string
+  coverImageUrl: string | null
+  spineWidth: number
+  height: number
+  tilt: number
+}
+export interface BookDraftInput extends BookInput, CoverInput {}
 export interface BookInput {
   slug: string
   title: string

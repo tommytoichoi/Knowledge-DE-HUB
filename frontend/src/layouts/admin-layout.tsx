@@ -78,7 +78,7 @@ export function AdminLayout() {
             <AccountMenu />
           </div>
         </header>
-        <main className="mx-auto max-w-6xl px-4 py-8 sm:px-8 sm:py-10">
+        <main className="mx-auto max-w-[1600px] px-4 py-8 sm:px-8 sm:py-10">
           <Outlet />
         </main>
       </div>

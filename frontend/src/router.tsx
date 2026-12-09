@@ -4,6 +4,7 @@ import {
   createRouter,
   Outlet,
   redirect,
+  lazyRouteComponent,
 } from '@tanstack/react-router'
 import {
   ROLE_HOME,
@@ -13,7 +14,6 @@ import {
 import { AdminLayout } from '@/layouts/admin-layout'
 import { UserLayout } from '@/layouts/user-layout'
 import { AdminBooksPage } from '@/pages/admin/admin-books-page'
-import { AdminBookPage } from '@/pages/admin/admin-book-page'
 import { AdminHomePage } from '@/pages/admin/admin-home-page'
 import { BookPage } from '@/pages/book-page'
 import { NotFoundPage } from '@/pages/status-pages'
@@ -124,7 +124,10 @@ const adminBooksRoute = createRoute({
 const adminBookRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: '/books/$bookSlug',
-  component: AdminBookPage,
+  component: lazyRouteComponent(
+    () => import('@/pages/admin/admin-book-page'),
+    'AdminBookPage',
+  ),
 })
 
 const routeTree = rootRoute.addChildren([

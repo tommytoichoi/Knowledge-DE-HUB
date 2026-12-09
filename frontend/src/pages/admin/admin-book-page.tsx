@@ -69,7 +69,7 @@ function BookWorkspace({
   reload: () => Promise<AdminBookDetail>
 }) {
   const navigate = route.useNavigate(),
-    [tab, setTab] = useState('details'),
+    [tab, setTab] = useState('book'),
     [selected, setSelected] = useState<string | null>(null),
     [deleting, setDeleting] = useState(false)
   const { dirty, setDirty, canLeave } = useUnsavedChanges(),
@@ -149,24 +149,33 @@ function BookWorkspace({
           aria-label="Book management"
           className="mb-6 flex gap-1 overflow-x-auto border-b"
         >
-          {['details', 'cover', 'chapters'].map((value) => (
+          {[
+            { value: 'book', label: 'Book & cover' },
+            { value: 'chapters', label: 'Write chapters' },
+          ].map(({ value, label }) => (
             <Tabs.Trigger
               key={value}
               value={value}
-              className="min-h-11 shrink-0 border-b-2 border-transparent px-5 text-sm capitalize text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring data-[state=active]:border-primary data-[state=active]:text-foreground"
+              className="min-h-11 shrink-0 border-b-2 border-transparent px-5 text-sm text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring data-[state=active]:border-primary data-[state=active]:text-foreground"
             >
-              {value}
+              {label}
             </Tabs.Trigger>
           ))}
         </Tabs.List>
-        <Tabs.Content value="details" className="bento p-5 outline-none sm:p-7">
+        <Tabs.Content value="book" className="outline-none">
           <BookForm
             book={book}
             reload={reload}
             onDirty={setDirty}
             canDiscard={canLeave}
-            onSaved={(saved) => {
-              notify('Book saved.')
+            onSaved={(saved, operation) => {
+              notify(
+                operation === 'publish'
+                  ? 'Book published.'
+                  : operation === 'unpublish'
+                    ? 'Book unpublished.'
+                    : 'Draft saved.',
+              )
               if (saved.slug !== book.slug)
                 void navigate({
                   params: { bookSlug: saved.slug },
@@ -175,55 +184,10 @@ function BookWorkspace({
             }}
           />
         </Tabs.Content>
-        <Tabs.Content
-          value="cover"
-          className="bento grid gap-8 p-6 outline-none sm:grid-cols-[200px_1fr] sm:p-8"
-        >
-          <div
-            className="relative flex min-h-64 flex-col justify-between overflow-hidden rounded-r-xl border-l-8 border-black/20 p-5 shadow-lg"
-            style={{ background: book.coverColor, color: book.coverTextColor }}
-          >
-            {book.coverImageUrl && (
-              <img
-                src={book.coverImageUrl}
-                alt=""
-                className="absolute inset-0 size-full object-cover"
-              />
-            )}
-            <p className="relative text-xs uppercase tracking-widest">
-              {book.eyebrow}
-            </p>
-            <div className="relative">
-              <p className="font-display text-3xl">{book.title}</p>
-              <p className="mt-3 text-sm opacity-80">{book.subtitle}</p>
-            </div>
-            <span className="relative text-xs uppercase tracking-widest">
-              DE Hub
-            </span>
-          </div>
-          <div className="space-y-4">
-            <h2 className="font-display text-3xl">Current cover</h2>
-            <p className="max-w-prose text-muted-foreground">
-              This is the cover used on the learner shelf. Edit the title,
-              subtitle and label in Details. Colour controls and image uploads
-              are coming next.
-            </p>
-            <dl className="grid grid-cols-2 gap-4 text-sm">
-              <div>
-                <dt className="text-muted-foreground">Cover colour</dt>
-                <dd className="mt-1 font-mono">{book.coverColor}</dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Text colour</dt>
-                <dd className="mt-1 font-mono">{book.coverTextColor}</dd>
-              </div>
-            </dl>
-          </div>
-        </Tabs.Content>
         <Tabs.Content value="chapters" className="space-y-6 outline-none">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-display text-3xl">Chapters</h2>
+              <h2 className="font-display text-3xl">Write chapters</h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 Order here is the order in the reader.
               </p>
@@ -240,7 +204,7 @@ function BookWorkspace({
           </div>
           <ErrorNotice error={reorder.error} />
           {book.chapters.length ? (
-            <ol className="bento divide-y overflow-hidden">
+            <ol className="bento max-h-72 divide-y overflow-y-auto">
               {book.chapters.map((chapter, i) => (
                 <li
                   key={chapter.id}
@@ -251,7 +215,7 @@ function BookWorkspace({
                   </span>
                   <button
                     type="button"
-                    className="min-h-11 min-w-0 flex-1 rounded-lg px-2 text-left focus-visible:outline-2 focus-visible:outline-ring"
+                    className={`min-h-11 min-w-0 flex-1 rounded-lg px-2 text-left focus-visible:outline-2 focus-visible:outline-ring ${selected === chapter.slug ? 'bg-accent text-accent-foreground' : ''}`}
                     disabled={reorder.isPending}
                     onClick={() => select(chapter.slug)}
                   >
@@ -264,7 +228,15 @@ function BookWorkspace({
                         : 'Content not written yet'}
                     </span>
                   </button>
-                  <Status value={chapter.status} />
+                  <div className="shrink-0 space-y-1 text-right">
+                    <Status value={chapter.status} />
+                    {chapter.hasUnpublishedChanges &&
+                      chapter.status === 'published' && (
+                        <p className="text-[11px] text-muted-foreground">
+                          Draft changes
+                        </p>
+                      )}
+                  </div>
                   <div className="flex shrink-0 gap-1">
                     <button
                       className={`${action} w-11 px-0`}
@@ -325,9 +297,15 @@ function BookWorkspace({
                 onDirty={setDirty}
                 canDiscard={canLeave}
                 reloadBook={reload}
-                onSaved={(chapter) => {
+                onSaved={(chapter, operation) => {
                   setSelected(chapter.slug)
-                  notify('Chapter saved.')
+                  notify(
+                    operation === 'publish'
+                      ? 'Chapter published.'
+                      : operation === 'unpublish'
+                        ? 'Chapter unpublished.'
+                        : 'Draft saved.',
+                  )
                 }}
                 onDeleted={() => {
                   setSelected(null)

@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { anchorToPage, pageToAnchor } from './anchors'
 import { ChapterFlow } from './chapter-content'
 import { paginateChapter, stubPage } from './paginate'
@@ -7,7 +15,11 @@ import type { ContentAnchor, Page, PageGeometry } from './types'
 import type { Chapter, Note } from '@/features/content/types'
 
 /** Page size for a reading stage of `w × h` px. Two-page spread when there is room. */
-export function computeGeometry(w: number, h: number, margins: ReadingSettings['margins']): PageGeometry | null {
+export function computeGeometry(
+  w: number,
+  h: number,
+  margins: ReadingSettings['margins'],
+): PageGeometry | null {
   if (w < 200 || h < 200) return null
   const availW = w - (w >= 720 ? 120 : 16) // room for the turn buttons
   const availH = h - 20
@@ -26,7 +38,15 @@ export function computeGeometry(w: number, h: number, margins: ReadingSettings['
   const padX = Math.round(Math.min(MARGIN_PX[margins], pageW * 0.11))
   const padTop = pageH < 520 ? 40 : 52
   const padBottom = pageH < 520 ? 40 : 50
-  return { spread, pageW, pageH, padX, padTop, contentW: pageW - 2 * padX, contentH: pageH - padTop - padBottom }
+  return {
+    spread,
+    pageW,
+    pageH,
+    padX,
+    padTop,
+    contentW: pageW - 2 * padX,
+    contentH: pageH - padTop - padBottom,
+  }
 }
 
 /**
@@ -37,7 +57,13 @@ export function computeGeometry(w: number, h: number, margins: ReadingSettings['
  *
  * Render `measurer` somewhere inside the element that carries the reading CSS variables.
  */
-export function useBookPages(chapters: Chapter[], notes: Record<string, Note>, geometry: PageGeometry | null, typography: string) {
+export function useBookPages(
+  chapters: Chapter[],
+  notes: Record<string, Note>,
+  geometry: PageGeometry | null,
+  typography: string,
+  chapterOffset = 0,
+) {
   const flows = useRef(new Map<string, HTMLElement>())
   const [pages, setPages] = useState<Page[]>([])
   const [fontsTick, setFontsTick] = useState(0)
@@ -63,10 +89,22 @@ export function useBookPages(chapters: Chapter[], notes: Record<string, Note>, g
     const out: Page[] = []
     chapters.forEach((c, i) => {
       const el = flows.current.get(c.slug)
-      out.push(...(el ? paginateChapter(el, c.slug, i, contentH) : [stubPage(c.slug, i)]))
+      out.push(
+        ...(el
+          ? paginateChapter(el, c.slug, i + chapterOffset, contentH)
+          : [stubPage(c.slug, i + chapterOffset)]),
+      )
     })
     setPages(out)
-  }, [chapters, notes, contentW, contentH, typography, fontsTick])
+  }, [
+    chapters,
+    notes,
+    contentW,
+    contentH,
+    typography,
+    fontsTick,
+    chapterOffset,
+  ])
 
   const refs = useMemo(() => {
     const map: Record<string, (el: HTMLDivElement | null) => void> = {}
@@ -80,15 +118,33 @@ export function useBookPages(chapters: Chapter[], notes: Record<string, Note>, g
   }, [chapters])
 
   const measurer: ReactNode = contentW ? (
-    <div aria-hidden="true" className="reader-measure" style={{ width: contentW }}>
+    <div
+      aria-hidden="true"
+      className="reader-measure"
+      style={{ width: contentW }}
+    >
       {chapters.map((c, i) =>
-        notes[c.slug] ? <ChapterFlow key={c.slug} slug={c.slug} index={i} note={notes[c.slug]} flowRef={refs[c.slug]} /> : null,
+        notes[c.slug] ? (
+          <ChapterFlow
+            key={c.slug}
+            slug={c.slug}
+            index={i + chapterOffset}
+            note={notes[c.slug]}
+            flowRef={refs[c.slug]}
+          />
+        ) : null,
       )}
     </div>
   ) : null
 
-  const toPage = useCallback((anchor: ContentAnchor) => anchorToPage(pages, anchor), [pages])
-  const toAnchor = useCallback((page: number) => pageToAnchor(pages, page), [pages])
+  const toPage = useCallback(
+    (anchor: ContentAnchor) => anchorToPage(pages, anchor),
+    [pages],
+  )
+  const toAnchor = useCallback(
+    (page: number) => pageToAnchor(pages, page),
+    [pages],
+  )
 
   return { pages, measurer, anchorToPage: toPage, pageToAnchor: toAnchor }
 }

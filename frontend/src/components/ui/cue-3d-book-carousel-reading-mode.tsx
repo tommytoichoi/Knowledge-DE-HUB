@@ -17,6 +17,7 @@
  * Zero deps. CSS 3D transforms + RAF loop.
  */
 
+import { BookCoverFace } from './book-cover'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 export interface Book {
@@ -44,7 +45,8 @@ interface BookCarousel3DProps {
 
 const OPEN_W = 240
 const GAP = 80
-const smoothstep = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2)
+const smoothstep = (t: number) =>
+  t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2
 
 export default function BookCarousel3D({
   books,
@@ -87,13 +89,15 @@ export default function BookCarousel3D({
       for (let i = 0; i < books.length; i++) {
         positions[i] = left
         const openness = Math.max(0, 1 - Math.abs(i - s.current))
-        const w = spineWidths[i] + smoothstep(openness) * (OPEN_W - spineWidths[i])
+        const w =
+          spineWidths[i] + smoothstep(openness) * (OPEN_W - spineWidths[i])
         left += w + GAP
       }
 
       const getCenter = (i: number, prog: number) => {
         const openness = Math.max(0, 1 - Math.abs(i - prog))
-        const w = spineWidths[i] + smoothstep(openness) * (OPEN_W - spineWidths[i])
+        const w =
+          spineWidths[i] + smoothstep(openness) * (OPEN_W - spineWidths[i])
         return positions[i] + w / 2
       }
 
@@ -104,7 +108,9 @@ export default function BookCarousel3D({
       const c2 = next < books.length ? getCenter(next, s.current) : c1
       const cameraX = c1 * (1 - frac) + c2 * frac
 
-      setActiveIndex(Math.max(0, Math.min(books.length - 1, Math.round(s.current))))
+      setActiveIndex(
+        Math.max(0, Math.min(books.length - 1, Math.round(s.current))),
+      )
 
       wrapperRefs.current.forEach((el, i) => {
         if (!el) return
@@ -162,7 +168,9 @@ export default function BookCarousel3D({
 
     const onWheel = (e: WheelEvent) => {
       if (isOpen()) return
-      state.current.target = clamp(state.current.target + Math.sign(e.deltaY) * 0.3)
+      state.current.target = clamp(
+        state.current.target + Math.sign(e.deltaY) * 0.3,
+      )
     }
     const onMouseDown = (e: MouseEvent) => {
       if (isOpen()) return
@@ -172,7 +180,9 @@ export default function BookCarousel3D({
     }
     const onMouseMove = (e: MouseEvent) => {
       if (!state.current.dragging || isOpen()) return
-      state.current.target = clamp(state.current.scrollStart + (e.clientX - state.current.startX) * -0.01)
+      state.current.target = clamp(
+        state.current.scrollStart + (e.clientX - state.current.startX) * -0.01,
+      )
     }
     const onMouseUp = () => {
       state.current.dragging = false
@@ -186,7 +196,8 @@ export default function BookCarousel3D({
     const onTouchMove = (e: TouchEvent) => {
       if (!state.current.dragging || isOpen()) return
       state.current.target = clamp(
-        state.current.scrollStart + (e.touches[0].clientX - state.current.startX) * -0.01,
+        state.current.scrollStart +
+          (e.touches[0].clientX - state.current.startX) * -0.01,
       )
     }
     const onKeyDown = (e: KeyboardEvent) => {
@@ -194,8 +205,13 @@ export default function BookCarousel3D({
       if (e.key === 'Escape' && isOpen()) {
         s.opened = -1
         setReading(false)
-      } else if (!isOpen() && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
-        s.target = clamp(Math.round(s.target) + (e.key === 'ArrowRight' ? 1 : -1))
+      } else if (
+        !isOpen() &&
+        (e.key === 'ArrowRight' || e.key === 'ArrowLeft')
+      ) {
+        s.target = clamp(
+          Math.round(s.target) + (e.key === 'ArrowRight' ? 1 : -1),
+        )
         wrapperRefs.current[s.target]?.focus({ preventScroll: true })
       }
     }
@@ -260,8 +276,13 @@ export default function BookCarousel3D({
         </div>
       </button>
 
-      <div className={`bc-header ${reading ? 'hidden' : ''}`} aria-live="polite">
-        {active?.eyebrow && <div className="bc-header-eyebrow">{active.eyebrow}</div>}
+      <div
+        className={`bc-header ${reading ? 'hidden' : ''}`}
+        aria-live="polite"
+      >
+        {active?.eyebrow && (
+          <div className="bc-header-eyebrow">{active.eyebrow}</div>
+        )}
         <h1 className="bc-title">{active?.title}</h1>
       </div>
 
@@ -290,25 +311,27 @@ export default function BookCarousel3D({
               >
                 <div className="bc-book" style={{ height: `${b.h}px` }}>
                   {/* Front hinge (cover + inside) */}
-                  <div className="bc-face bc-hinge" style={{ transform: `translateZ(${sW / 2}px)` }}>
-                    <div className="bc-face bc-front" style={{ width: OPEN_W, background: b.color }}>
-                      <div className="bc-overlay" />
-                      {b.img ? (
-                        <img src={b.img} alt="" className="bc-cover-img" />
-                      ) : (
-                        <div className="bc-cover" style={{ color: b.textColor }}>
-                          {b.eyebrow && <div className="bc-cover-eyebrow">{b.eyebrow}</div>}
-                          <div className="bc-cover-title">{b.title}</div>
-                          {b.subtitle && <div className="bc-cover-subtitle">{b.subtitle}</div>}
-                          <div className="bc-cover-mark">DE Hub</div>
-                        </div>
-                      )}
+                  <div
+                    className="bc-face bc-hinge"
+                    style={{ transform: `translateZ(${sW / 2}px)` }}
+                  >
+                    <div
+                      className="bc-face bc-front"
+                      style={{ width: OPEN_W, background: b.color }}
+                    >
+                      <BookCoverFace book={b} />
                     </div>
-                    <div className="bc-face bc-inside" style={{ width: OPEN_W }} />
+                    <div
+                      className="bc-face bc-inside"
+                      style={{ width: OPEN_W }}
+                    />
                   </div>
 
                   {/* Reading page */}
-                  <div className="bc-face bc-page" style={{ transform: `translateZ(${sW / 2 - 1}px)` }}>
+                  <div
+                    className="bc-face bc-page"
+                    style={{ transform: `translateZ(${sW / 2 - 1}px)` }}
+                  >
                     <div className="bc-page-inner">
                       {renderPage ? (
                         renderPage(b, i, reading && activeIndex === i)
@@ -324,18 +347,37 @@ export default function BookCarousel3D({
 
                   <div
                     className="bc-face bc-back"
-                    style={{ width: OPEN_W, background: b.color, transform: `rotateY(180deg) translateZ(${sW / 2}px)` }}
+                    style={{
+                      width: OPEN_W,
+                      background: b.color,
+                      transform: `rotateY(180deg) translateZ(${sW / 2}px)`,
+                    }}
                   />
 
-                  <div className="bc-face bc-spine" style={{ width: sW, left: -sW / 2, background: b.color }}>
-                    <div className="bc-spine-text" style={{ color: b.textColor }}>
+                  <div
+                    className="bc-face bc-spine"
+                    style={{ width: sW, left: -sW / 2, background: b.color }}
+                  >
+                    <div
+                      className="bc-spine-text"
+                      style={{ color: b.textColor }}
+                    >
                       {b.title}
                     </div>
                   </div>
 
-                  <div className="bc-face bc-pages bc-pages-right" style={{ width: sW, left: OPEN_W - sW / 2 }} />
-                  <div className="bc-face bc-pages bc-pages-top" style={{ height: sW, top: -sW / 2 }} />
-                  <div className="bc-face bc-pages bc-pages-bottom" style={{ height: sW, bottom: -sW / 2 }} />
+                  <div
+                    className="bc-face bc-pages bc-pages-right"
+                    style={{ width: sW, left: OPEN_W - sW / 2 }}
+                  />
+                  <div
+                    className="bc-face bc-pages bc-pages-top"
+                    style={{ height: sW, top: -sW / 2 }}
+                  />
+                  <div
+                    className="bc-face bc-pages bc-pages-bottom"
+                    style={{ height: sW, bottom: -sW / 2 }}
+                  />
                 </div>
               </div>
             )
@@ -437,21 +479,6 @@ const CSS = `
 .bc-overlay {
   position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(to right, rgba(255,255,255,0.2) 0%, rgba(255,255,255,0) 10%, rgba(0,0,0,0.1) 95%, rgba(0,0,0,0.2) 100%);
-}
-.bc-cover-img { width: 100%; height: 100%; object-fit: cover; }
-.bc-cover {
-  position: relative; width: 100%; height: 100%; box-sizing: border-box;
-  padding: 26px 22px 22px 28px; display: flex; flex-direction: column;
-}
-.bc-cover-eyebrow { font-family: var(--font-mono); font-size: 10px; letter-spacing: 3px; text-transform: uppercase; opacity: 0.75; }
-.bc-cover-title {
-  margin-top: auto; font-family: var(--font-display); font-size: 34px; font-weight: 500;
-  line-height: 1.02; letter-spacing: -0.3px;
-}
-.bc-cover-subtitle { margin-top: 10px; font-size: 12px; line-height: 1.45; opacity: 0.8; }
-.bc-cover-mark {
-  margin-top: 22px; padding-top: 12px; border-top: 1px solid currentColor;
-  font-family: var(--font-mono); font-size: 10px; letter-spacing: 2px; text-transform: uppercase; opacity: 0.6;
 }
 
 .bc-back { width: 240px; height: 100%; top: 0; left: 0; }

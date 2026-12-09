@@ -5,7 +5,7 @@ import type {
   BookInput,
   ChapterInput,
   OrderItem,
-  PublicationStatus,
+  BookDraftInput,
 } from './types'
 export class AdminContentError extends Error {
   status: number
@@ -72,6 +72,18 @@ const path = (slug: string) => `/${encodeURIComponent(slug)}`
 const chapterPath = (book: string, chapter: string) =>
   `${path(book)}/chapters/${encodeURIComponent(chapter)}`
 export const adminContent = {
+  publishBook: (slug: string, updatedAt: string) =>
+    request<AdminBookDetail>(`${path(slug)}/publish`, 'POST', { updatedAt }),
+  unpublishBook: (slug: string, updatedAt: string) =>
+    request<AdminBookDetail>(`${path(slug)}/unpublish`, 'POST', { updatedAt }),
+  publishChapter: (book: string, chapter: string, updatedAt: string) =>
+    request<AdminChapter>(`${chapterPath(book, chapter)}/publish`, 'POST', {
+      updatedAt,
+    }),
+  unpublishChapter: (book: string, chapter: string, updatedAt: string) =>
+    request<AdminChapter>(`${chapterPath(book, chapter)}/unpublish`, 'POST', {
+      updatedAt,
+    }),
   books: (signal?: AbortSignal) =>
     request<AdminBook[]>('', 'GET', undefined, signal),
   book: (slug: string, signal?: AbortSignal) =>
@@ -81,10 +93,7 @@ export const adminContent = {
   createBook: (input: BookInput) => request<AdminBookDetail>('', 'POST', input),
   updateBook: (
     slug: string,
-    input: Partial<BookInput> & {
-      updatedAt: string
-      status?: PublicationStatus
-    },
+    input: Partial<BookDraftInput> & { updatedAt: string },
   ) => request<AdminBookDetail>(path(slug), 'PATCH', input),
   deleteBook: (slug: string, updatedAt: string) =>
     request<void>(`${path(slug)}?confirm=true`, 'DELETE', { updatedAt }),
@@ -93,10 +102,7 @@ export const adminContent = {
   updateChapter: (
     book: string,
     chapter: string,
-    input: Partial<ChapterInput> & {
-      updatedAt: string
-      status?: PublicationStatus
-    },
+    input: Partial<ChapterInput> & { updatedAt: string },
   ) => request<AdminChapter>(chapterPath(book, chapter), 'PATCH', input),
   deleteChapter: (book: string, chapter: string, updatedAt: string) =>
     request<void>(`${chapterPath(book, chapter)}?confirm=true`, 'DELETE', {

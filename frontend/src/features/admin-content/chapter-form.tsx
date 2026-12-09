@@ -1,27 +1,18 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useMemo, useState, type FormEvent } from 'react'
 import { adminContent, fieldsFor } from './api'
 import { useContentMutation } from './queries'
-import {
-  action,
-  control,
-  DeleteDialog,
-  ErrorNotice,
-  Field,
-  primaryAction,
-} from './components'
-import type {
-  AdminBookDetail,
-  AdminChapter,
-  ChapterInput,
-  PublicationStatus,
-} from './types'
+import { action, control, DeleteDialog, ErrorNotice, Field } from './components'
+import { PublicationControls } from './authoring/publication-controls'
+import { MarkdownEditor } from './authoring/markdown-editor'
+import { ChapterPreview } from './authoring/chapter-preview'
+import type { Note } from '@/features/content/types'
+import type { AdminBookDetail, AdminChapter, ChapterInput } from './types'
 const draftOf = (chapter?: AdminChapter) => ({
   slug: chapter?.slug ?? '',
   title: chapter?.title ?? '',
   level: chapter?.level ?? '',
   tags: chapter?.tags.join(', ') ?? '',
   bodyMd: chapter?.bodyMd ?? '',
-  status: chapter?.status ?? ('draft' as PublicationStatus),
 })
 export function ChapterForm({
   book,
@@ -39,15 +30,20 @@ export function ChapterForm({
   onDirty: (value: boolean) => void
   canDiscard: () => boolean
   reloadBook: () => Promise<AdminBookDetail>
-  onSaved: (chapter: AdminChapter) => void
+  onSaved: (
+    chapter: AdminChapter,
+    operation?: 'draft' | 'publish' | 'unpublish',
+  ) => void
   onDeleted: () => void
 }) {
   const [base, setBase] = useState(chapter),
     [parentVersion, setParentVersion] = useState(book.updatedAt),
     [draft, setDraft] = useState(() => draftOf(chapter)),
     [deleting, setDeleting] = useState(false),
-    [loadError, setLoadError] = useState<Error | null>(null)
-  const mutation = useContentMutation((value: ReturnType<typeof draftOf>) => {
+    [loadError, setLoadError] = useState<Error | null>(null),
+    [mobile, setMobile] = useState<'edit' | 'preview'>('edit'),
+    editorId = useId()
+  const mutation = useContentMutation((value: typeof draft) => {
     const input: ChapterInput = {
       slug: value.slug,
       title: value.title,
@@ -61,7 +57,6 @@ export function ChapterForm({
     return base
       ? adminContent.updateChapter(book.slug, base.slug, {
           ...input,
-          status: value.status,
           updatedAt: base.updatedAt,
         })
       : adminContent.createChapter(book.slug, {
@@ -69,31 +64,55 @@ export function ChapterForm({
           updatedAt: parentVersion,
         })
   })
+  const publication = useContentMutation((publish: boolean) =>
+    publish
+      ? adminContent.publishChapter(book.slug, base!.slug, base!.updatedAt)
+      : adminContent.unpublishChapter(book.slug, base!.slug, base!.updatedAt),
+  )
   const remove = useContentMutation(() =>
     adminContent.deleteChapter(book.slug, base!.slug, base!.updatedAt),
   )
-  const busy = mutation.isPending || remove.isPending,
-    fields = fieldsFor(mutation.error)
+  const busy = mutation.isPending || publication.isPending || remove.isPending,
+    error = loadError ?? mutation.error ?? publication.error,
+    fields = fieldsFor(error)
   const edit = (patch: Partial<typeof draft>) => {
     const next = { ...draft, ...patch }
     setDraft(next)
     onDirty(JSON.stringify(next) !== JSON.stringify(draftOf(base)))
   }
-  async function save(event: FormEvent) {
-    event.preventDefault()
+  const accept = (
+    saved: AdminChapter,
+    operation?: 'draft' | 'publish' | 'unpublish',
+  ) => {
+    setBase(saved)
+    setDraft(draftOf(saved))
+    onDirty(false)
+    onSaved(saved, operation)
+  }
+  async function save(e: FormEvent) {
+    e.preventDefault()
     setLoadError(null)
+    publication.reset()
     try {
-      const saved = await mutation.mutateAsync(draft)
-      setBase(saved)
-      setDraft(draftOf(saved))
-      onDirty(false)
-      onSaved(saved)
+      accept(await mutation.mutateAsync(draft), 'draft')
     } catch {
-      /* draft stays intact */
+      /* retain draft */
+    }
+  }
+  async function release(publish: boolean) {
+    if (!base) return
+    setLoadError(null)
+    mutation.reset()
+    try {
+      accept(
+        await publication.mutateAsync(publish),
+        publish ? 'publish' : 'unpublish',
+      )
+    } catch {
+      /* saved draft remains private */
     }
   }
   async function refresh() {
-    const wasDirty = JSON.stringify(draft) !== JSON.stringify(draftOf(base))
     if (!canDiscard()) return
     try {
       const current = await reloadBook()
@@ -103,12 +122,13 @@ export function ChapterForm({
         setBase(latest)
         setDraft(draftOf(latest))
       } else {
-        onDirty(wasDirty)
+        onDirty(dirty)
       }
       mutation.reset()
+      publication.reset()
       setLoadError(null)
     } catch (error) {
-      onDirty(wasDirty)
+      onDirty(dirty)
       setLoadError(error as Error)
     }
   }
@@ -118,163 +138,223 @@ export function ChapterForm({
       onDirty(false)
       onDeleted()
     } catch {
-      /* dialog shows the error */
+      /* keep confirmation */
     }
   }
+  const note = useMemo<Note>(
+    () => ({
+      slug: base?.slug ?? 'draft-preview',
+      title: draft.title || 'Untitled chapter',
+      tags: [
+        ...new Set(
+          draft.tags
+            .split(',')
+            .map((t) => t.trim())
+            .filter(Boolean),
+        ),
+      ],
+      level: draft.level || undefined,
+      body: draft.bodyMd.replace(/^\s*# .*\n/, ''),
+    }),
+    [base?.slug, draft.title, draft.tags, draft.level, draft.bodyMd],
+  )
+  const ordinal = base
+    ? Math.max(
+        0,
+        book.chapters.findIndex((c) => c.id === base.id),
+      )
+    : book.chapters.length
+  const words = draft.bodyMd.trim()
+    ? draft.bodyMd.trim().split(/\s+/).length
+    : 0
   return (
-    <section className="bento space-y-6 p-5 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="font-display text-2xl">
-          {base ? 'Edit chapter' : 'New chapter'}
-        </h3>
-        {base && (
-          <button
-            type="button"
-            className={`${action} text-destructive`}
-            disabled={dirty || busy}
-            onClick={() => setDeleting(true)}
-          >
-            Delete chapter
-          </button>
-        )}
-      </div>
+    <section className="space-y-5">
       <form
-        className="space-y-5"
         onSubmit={(e) => {
           void save(e)
         }}
+        className="space-y-5"
       >
-        <div className="grid gap-5 sm:grid-cols-2">
-          <Field label="Chapter title" error={fields.title}>
-            {(id, description) => (
-              <input
-                id={id}
-                aria-describedby={description}
-                aria-invalid={!!fields.title}
-                className={control}
-                value={draft.title}
-                onChange={(e) => edit({ title: e.target.value })}
-                required
-                maxLength={160}
-                disabled={busy}
-              />
-            )}
-          </Field>
-          <Field label="Chapter slug" error={fields.slug}>
-            {(id, description) => (
-              <input
-                id={id}
-                aria-describedby={description}
-                aria-invalid={!!fields.slug}
-                className={control}
-                value={draft.slug}
-                onChange={(e) => edit({ slug: e.target.value })}
-                required
-                pattern="[a-z0-9]+(-[a-z0-9]+)*"
-                maxLength={120}
-                disabled={busy}
-              />
-            )}
-          </Field>
-          <Field label="Difficulty" error={fields.level}>
-            {(id, description) => (
-              <select
-                id={id}
-                aria-describedby={description}
-                className={control}
-                value={draft.level}
-                onChange={(e) => edit({ level: e.target.value })}
-                disabled={busy}
-              >
-                <option value="">Not specified</option>
-                <option value="beginner">Beginner</option>
-                <option value="intermediate">Intermediate</option>
-                <option value="advanced">Advanced</option>
-              </select>
-            )}
-          </Field>
-          <Field label="Tags (comma separated)" error={fields.tags}>
-            {(id, description) => (
-              <input
-                id={id}
-                aria-describedby={description}
-                aria-invalid={!!fields.tags}
-                className={control}
-                value={draft.tags}
-                onChange={(e) => edit({ tags: e.target.value })}
-                disabled={busy}
-              />
-            )}
-          </Field>
-        </div>
-        <Field label="Chapter content (Markdown)" error={fields.bodyMd}>
-          {(id, description) => (
-            <textarea
-              id={id}
-              aria-describedby={description}
-              aria-invalid={!!fields.bodyMd}
-              className={`${control} min-h-72 resize-y font-mono leading-relaxed`}
-              value={draft.bodyMd}
-              onChange={(e) => edit({ bodyMd: e.target.value })}
-              disabled={busy}
-              spellCheck={false}
+        <div className="sticky top-16 z-10 rounded-2xl border bg-background/95 p-4 backdrop-blur">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <PublicationControls
+              publication={
+                base ?? { status: 'draft', hasUnpublishedChanges: false }
+              }
+              dirty={dirty}
+              busy={busy}
+              canPublish={!!base}
+              saveLabel={base ? 'Save draft' : 'Create chapter draft'}
+              onPublish={() => {
+                void release(true)
+              }}
+              onUnpublish={() => {
+                void release(false)
+              }}
             />
-          )}
-        </Field>
-        {base ? (
-          <Field label="Chapter status" error={fields.status}>
-            {(id, description) => (
-              <select
-                id={id}
-                aria-describedby={description}
-                className={`${control} sm:max-w-xs`}
-                value={draft.status}
-                onChange={(e) =>
-                  edit({ status: e.target.value as PublicationStatus })
-                }
-                disabled={busy}
-              >
-                <option value="draft">Draft</option>
-                <option value="published">Published</option>
-              </select>
-            )}
-          </Field>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            New chapters are saved as drafts. You can publish after the first
-            save.
-          </p>
-        )}
-        <p className="text-sm text-muted-foreground">
-          A chapter is visible to learners when both it and its book are
-          published.
-        </p>
-        <ErrorNotice error={loadError ?? mutation.error} />
-        <div className="flex flex-wrap gap-3">
-          <button type="submit" className={primaryAction} disabled={busy}>
-            {mutation.isPending
-              ? 'Saving…'
-              : base
-                ? 'Save chapter'
-                : 'Create chapter draft'}
-          </button>
-          <button
-            type="button"
-            className={action}
-            disabled={busy}
-            onClick={() => {
-              void refresh()
-            }}
+            <button
+              type="button"
+              className={`${action} text-xs`}
+              disabled={busy}
+              onClick={() => {
+                void refresh()
+              }}
+            >
+              Reload latest
+            </button>
+          </div>
+        </div>
+        <ErrorNotice error={error} />
+        <div
+          role="group"
+          aria-label="Chapter editor view"
+          className="flex gap-2 xl:hidden"
+        >
+          {(['edit', 'preview'] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              aria-pressed={mobile === v}
+              className={`${action} capitalize aria-pressed:bg-accent`}
+              onClick={() => setMobile(v)}
+            >
+              {v === 'edit' ? 'Edit' : 'Preview'}
+            </button>
+          ))}
+        </div>
+        <div className="grid items-start gap-6 xl:grid-cols-[minmax(300px,1fr)_minmax(0,1fr)]">
+          <div
+            className={`space-y-5 ${mobile === 'preview' ? 'hidden xl:block' : ''}`}
           >
-            Reload latest
-          </button>
+            <div className="bento space-y-5 p-5 sm:p-6">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="font-display text-2xl">
+                  {base ? 'Write chapter' : 'New chapter'}
+                </h3>
+                {base && (
+                  <button
+                    type="button"
+                    className={`${action} text-destructive`}
+                    disabled={dirty || busy}
+                    onClick={() => setDeleting(true)}
+                  >
+                    Delete chapter
+                  </button>
+                )}
+              </div>
+              <Field label="Chapter title" error={fields.title}>
+                {(id, description) => (
+                  <input
+                    id={id}
+                    aria-describedby={description}
+                    aria-invalid={!!fields.title}
+                    className={`${control} font-display text-xl`}
+                    value={draft.title}
+                    onChange={(e) => edit({ title: e.target.value })}
+                    required
+                    maxLength={160}
+                    disabled={busy}
+                  />
+                )}
+              </Field>
+              <details
+                open={base ? undefined : true}
+                className="rounded-xl border p-4"
+              >
+                <summary className="cursor-pointer text-sm font-medium">
+                  Chapter details
+                </summary>
+                <div className="mt-4 space-y-4">
+                  <Field label="Chapter slug" error={fields.slug}>
+                    {(id, description) => (
+                      <input
+                        id={id}
+                        className={control}
+                        value={draft.slug}
+                        onChange={(e) => edit({ slug: e.target.value })}
+                        required
+                        pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                        maxLength={120}
+                        disabled={busy}
+                        aria-describedby={description}
+                      />
+                    )}
+                  </Field>
+                  <Field label="Difficulty" error={fields.level}>
+                    {(id, description) => (
+                      <select
+                        id={id}
+                        className={control}
+                        value={draft.level}
+                        onChange={(e) => edit({ level: e.target.value })}
+                        disabled={busy}
+                        aria-describedby={description}
+                      >
+                        <option value="">Not specified</option>
+                        <option value="beginner">Beginner</option>
+                        <option value="intermediate">Intermediate</option>
+                        <option value="advanced">Advanced</option>
+                      </select>
+                    )}
+                  </Field>
+                  <Field label="Tags (comma separated)" error={fields.tags}>
+                    {(id, description) => (
+                      <input
+                        id={id}
+                        className={control}
+                        value={draft.tags}
+                        onChange={(e) => edit({ tags: e.target.value })}
+                        disabled={busy}
+                        aria-describedby={description}
+                      />
+                    )}
+                  </Field>
+                </div>
+              </details>
+              <div className="space-y-2">
+                <label htmlFor={editorId} className="text-sm font-medium">
+                  Chapter content (Markdown)
+                </label>
+                <MarkdownEditor
+                  id={editorId}
+                  value={draft.bodyMd}
+                  onChange={(bodyMd) => edit({ bodyMd })}
+                  disabled={busy}
+                  error={fields.bodyMd}
+                />
+                {fields.bodyMd && (
+                  <p
+                    id={`${editorId}-error`}
+                    className="text-sm text-destructive"
+                  >
+                    {fields.bodyMd}
+                  </p>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {words.toLocaleString()} words ·{' '}
+                {Math.max(1, Math.ceil(words / 200))} min read
+              </p>
+            </div>
+          </div>
+          <aside
+            className={`min-w-0 xl:sticky xl:top-52 ${mobile === 'edit' ? 'hidden xl:block' : ''}`}
+          >
+            <ChapterPreview book={book} note={note} index={ordinal} />
+            {book.status !== 'published' && (
+              <p className="mt-3 text-xs text-muted-foreground">
+                This book is not published yet. Learners will see this chapter
+                after both are published.
+              </p>
+            )}
+          </aside>
         </div>
       </form>
       {deleting && base && (
         <DeleteDialog
           slug={base.slug}
           label="chapter"
-          description="This removes the chapter and its content permanently."
+          description="This removes both the draft and its published version permanently."
           busy={remove.isPending}
           error={remove.error}
           onDelete={() => {
