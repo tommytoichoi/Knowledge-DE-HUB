@@ -3,8 +3,8 @@
 ## 1. Nguyên lý
 
 PostgreSQL sở hữu nội dung sau khi import (ADR-0003). Markdown/YAML là seed để
-khởi tạo; FE không đóng gói bản sao Markdown. Sửa DB rồi refresh trang sẽ đọc
-bản mới từ API. Admin CRUD thuộc CNT-01…CNT-05, chưa nằm trong cụm BE-11…BE-13.
+khởi tạo; FE không đóng gói bản sao Markdown. Lưu bản nháp ở admin giữ nguyên bản learner đang đọc; chỉ Publish mới cập nhật
+publication mà read API phục vụ. Xem [ADR-0005](adr/0005-drafts-and-publications.md). Admin CRUD thuộc CNT-01…CNT-05, chưa nằm trong cụm BE-11…BE-13.
 
 ```text
 content/books.yaml + content/<chapter-slug>.md
@@ -109,3 +109,11 @@ carousel. Hai chỉnh sửa UI trước đó (counter nhỏ và settings đóng 
 - Browser smoke chỉ tập trung luồng chính; không chạy ma trận thiết bị hay các case phụ.
 
 GitHub CI đã thêm build ingest; kết quả CI remote chưa được chạy trong phiên này.
+
+## Read source after migration 00003
+
+Learner queries read `published_books` / `published_chapters`, backed by explicit
+publication snapshots. Admin/import still use canonical editable tables. A manual
+SQL update to books/chapters is a draft change; it will not alter a reader response
+until the admin publishes that saved version. New seed rows marked published and
+explicit import overwrite release their inputs in the same transaction.

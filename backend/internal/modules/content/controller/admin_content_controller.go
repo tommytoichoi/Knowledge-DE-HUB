@@ -17,6 +17,10 @@ func NewAdminContentController(s service.AdminContentService) *AdminContentContr
 
 // Register is called only inside the app's LoadSession + RequireAdmin group.
 func (c *AdminContentController) Register(r chi.Router) {
+	r.Post("/books/{slug}/publish", c.PublishBook)
+	r.Post("/books/{slug}/unpublish", c.UnpublishBook)
+	r.Post("/books/{slug}/chapters/{chapterSlug}/publish", c.PublishChapter)
+	r.Post("/books/{slug}/chapters/{chapterSlug}/unpublish", c.UnpublishChapter)
 	r.Get("/books", c.ListBooks)
 	r.Post("/books", c.CreateBook)
 	r.Put("/books/reorder", c.ReorderBooks)
@@ -125,4 +129,31 @@ func (c *AdminContentController) ReorderChapters(w http.ResponseWriter, r *http.
 	}
 	out, err := c.service.ReorderChapters(r.Context(), actor(r), chi.URLParam(r, "slug"), in)
 	adminResult(w, r, 200, out, err)
+}
+
+func (c *AdminContentController) publication(w http.ResponseWriter, r *http.Request, chapter, publish bool) {
+	var in dto.ContentVersion
+	if err := httpx.ReadJSON(w, r, &in); err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	if chapter {
+		value, err := c.service.SetChapterPublication(r.Context(), actor(r), chi.URLParam(r, "slug"), chi.URLParam(r, "chapterSlug"), in, publish)
+		adminResult(w, r, 200, value, err)
+	} else {
+		value, err := c.service.SetBookPublication(r.Context(), actor(r), chi.URLParam(r, "slug"), in, publish)
+		adminResult(w, r, 200, value, err)
+	}
+}
+func (c *AdminContentController) PublishBook(w http.ResponseWriter, r *http.Request) {
+	c.publication(w, r, false, true)
+}
+func (c *AdminContentController) UnpublishBook(w http.ResponseWriter, r *http.Request) {
+	c.publication(w, r, false, false)
+}
+func (c *AdminContentController) PublishChapter(w http.ResponseWriter, r *http.Request) {
+	c.publication(w, r, true, true)
+}
+func (c *AdminContentController) UnpublishChapter(w http.ResponseWriter, r *http.Request) {
+	c.publication(w, r, true, false)
 }

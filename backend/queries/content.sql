@@ -1,38 +1,40 @@
 -- name: CreateBook :one
-INSERT INTO books (slug, title, position, status)
+WITH saved AS (INSERT INTO books (slug, title, position, status)
 VALUES ($1, $2, $3, $4)
-RETURNING *;
+RETURNING *), release AS (INSERT INTO book_publications(book_id,slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt) SELECT id,slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt FROM saved WHERE status='published' ON CONFLICT (book_id) DO UPDATE SET slug=EXCLUDED.slug,title=EXCLUDED.title,subtitle=EXCLUDED.subtitle,eyebrow=EXCLUDED.eyebrow,cover_color=EXCLUDED.cover_color,cover_text_color=EXCLUDED.cover_text_color,cover_image_url=EXCLUDED.cover_image_url,spine_width=EXCLUDED.spine_width,height=EXCLUDED.height,tilt=EXCLUDED.tilt,published_at=clock_timestamp()) SELECT * FROM saved;
+
 
 -- name: GetBookBySlug :one
 SELECT * FROM books WHERE slug = $1;
 
 -- name: ListPublishedBooks :many
-SELECT * FROM books WHERE status = 'published'
+SELECT * FROM published_books
 ORDER BY position;
 
 -- name: GetPublishedBookBySlug :one
-SELECT * FROM books WHERE slug = $1 AND status = 'published';
+SELECT * FROM published_books WHERE slug = $1;
 
 -- name: CreateChapter :one
-INSERT INTO chapters (book_id, slug, title, level, tags, body_md, position, status)
+WITH saved AS (INSERT INTO chapters (book_id, slug, title, level, tags, body_md, position, status)
 VALUES (sqlc.arg(book_id), sqlc.arg(slug), sqlc.arg(title), sqlc.narg(level),
         COALESCE(sqlc.arg(tags)::text[], '{}'::text[]), sqlc.arg(body_md),
         sqlc.arg(position), sqlc.arg(status))
-RETURNING *;
+RETURNING *), release AS (INSERT INTO chapter_publications(chapter_id,slug,title,level,tags,body_md) SELECT id,slug,title,level,tags,body_md FROM saved WHERE status='published' ON CONFLICT (chapter_id) DO UPDATE SET slug=EXCLUDED.slug,title=EXCLUDED.title,level=EXCLUDED.level,tags=EXCLUDED.tags,body_md=EXCLUDED.body_md,published_at=clock_timestamp()) SELECT * FROM saved;
+
 
 -- name: GetChapterBySlug :one
 SELECT * FROM chapters WHERE book_id = $1 AND slug = $2;
 
 -- Only published chapters of a published book may reach the reader.
 -- name: ListPublishedChapters :many
-SELECT c.* FROM chapters c
-JOIN books b ON b.id = c.book_id
+SELECT c.* FROM published_chapters c
+JOIN published_books b ON b.id = c.book_id
 WHERE c.book_id = $1 AND c.status = 'published' AND b.status = 'published'
 ORDER BY c.position;
 
 -- name: GetPublishedChapterBySlug :one
-SELECT c.* FROM chapters c
-JOIN books b ON b.id = c.book_id
+SELECT c.* FROM published_chapters c
+JOIN published_books b ON b.id = c.book_id
 WHERE c.book_id = $1 AND c.slug = $2
   AND c.status = 'published' AND b.status = 'published';
 
@@ -46,27 +48,29 @@ SELECT * FROM chapters ORDER BY book_id, position;
 SELECT pg_advisory_xact_lock(734928401);
 
 -- name: SaveImportedBook :one
-INSERT INTO books (slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt,position,status)
+WITH saved AS (INSERT INTO books (slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt,position,status)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 ON CONFLICT (slug) DO UPDATE SET title=EXCLUDED.title,subtitle=EXCLUDED.subtitle,eyebrow=EXCLUDED.eyebrow,
 cover_color=EXCLUDED.cover_color,cover_text_color=EXCLUDED.cover_text_color,cover_image_url=EXCLUDED.cover_image_url,
 spine_width=EXCLUDED.spine_width,height=EXCLUDED.height,tilt=EXCLUDED.tilt,position=EXCLUDED.position,status=EXCLUDED.status
-RETURNING *;
+RETURNING *), release AS (INSERT INTO book_publications(book_id,slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt) SELECT id,slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt FROM saved WHERE status='published' ON CONFLICT (book_id) DO UPDATE SET slug=EXCLUDED.slug,title=EXCLUDED.title,subtitle=EXCLUDED.subtitle,eyebrow=EXCLUDED.eyebrow,cover_color=EXCLUDED.cover_color,cover_text_color=EXCLUDED.cover_text_color,cover_image_url=EXCLUDED.cover_image_url,spine_width=EXCLUDED.spine_width,height=EXCLUDED.height,tilt=EXCLUDED.tilt,published_at=clock_timestamp()) SELECT * FROM saved;
+
 
 -- name: SaveImportedChapter :one
-INSERT INTO chapters (book_id,slug,title,level,tags,body_md,position,status)
+WITH saved AS (INSERT INTO chapters (book_id,slug,title,level,tags,body_md,position,status)
 VALUES (sqlc.arg(book_id),sqlc.arg(slug),sqlc.arg(title),sqlc.narg(level),COALESCE(sqlc.arg(tags)::text[],'{}'::text[]),sqlc.arg(body_md),sqlc.arg(position),sqlc.arg(status))
 ON CONFLICT (slug) DO UPDATE SET title=EXCLUDED.title,level=EXCLUDED.level,tags=EXCLUDED.tags,
 body_md=EXCLUDED.body_md,position=EXCLUDED.position,status=EXCLUDED.status
-RETURNING *;
+RETURNING *), release AS (INSERT INTO chapter_publications(chapter_id,slug,title,level,tags,body_md) SELECT id,slug,title,level,tags,body_md FROM saved WHERE status='published' ON CONFLICT (chapter_id) DO UPDATE SET slug=EXCLUDED.slug,title=EXCLUDED.title,level=EXCLUDED.level,tags=EXCLUDED.tags,body_md=EXCLUDED.body_md,published_at=clock_timestamp()) SELECT * FROM saved;
+
 
 -- name: ListPublishedBookSummaries :many
-SELECT b.*, count(c.id)::integer AS chapter_count,
-count(c.id) FILTER (WHERE length(btrim(c.body_md, E' \t\r\n')) > 0)::integer AS written_count
-FROM books b LEFT JOIN chapters c ON c.book_id=b.id AND c.status='published'
-WHERE b.status='published' GROUP BY b.id ORDER BY b.position;
+SELECT b.*,
+(SELECT count(*)::integer FROM published_chapters c WHERE c.book_id=b.id) AS chapter_count,
+(SELECT count(*)::integer FROM published_chapters c WHERE c.book_id=b.id AND length(btrim(c.body_md,E' \t\r\n'))>0) AS written_count
+FROM published_books b ORDER BY b.position;
 
 -- name: ListPublishedChapterSummaries :many
 SELECT c.id,c.book_id,c.slug,c.title,c.position, length(btrim(c.body_md, E' \t\r\n')) > 0 AS written
-FROM chapters c JOIN books b ON b.id=c.book_id
+FROM published_chapters c JOIN published_books b ON b.id=c.book_id
 WHERE c.book_id=$1 AND c.status='published' AND b.status='published' ORDER BY c.position;

@@ -12,9 +12,9 @@ import (
 )
 
 const createBook = `-- name: CreateBook :one
-INSERT INTO books (slug, title, position, status)
+WITH saved AS (INSERT INTO books (slug, title, position, status)
 VALUES ($1, $2, $3, $4)
-RETURNING id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at
+RETURNING id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at), release AS (INSERT INTO book_publications(book_id,slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt) SELECT id,slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt FROM saved WHERE status='published' ON CONFLICT (book_id) DO UPDATE SET slug=EXCLUDED.slug,title=EXCLUDED.title,subtitle=EXCLUDED.subtitle,eyebrow=EXCLUDED.eyebrow,cover_color=EXCLUDED.cover_color,cover_text_color=EXCLUDED.cover_text_color,cover_image_url=EXCLUDED.cover_image_url,spine_width=EXCLUDED.spine_width,height=EXCLUDED.height,tilt=EXCLUDED.tilt,published_at=clock_timestamp()) SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at FROM saved
 `
 
 type CreateBookParams struct {
@@ -24,14 +24,32 @@ type CreateBookParams struct {
 	Status   string
 }
 
-func (q *Queries) CreateBook(ctx context.Context, arg CreateBookParams) (Book, error) {
+type CreateBookRow struct {
+	ID             pgtype.UUID
+	Slug           string
+	Title          string
+	Subtitle       *string
+	Eyebrow        *string
+	CoverColor     string
+	CoverTextColor string
+	CoverImageUrl  *string
+	SpineWidth     int16
+	Height         int16
+	Tilt           float32
+	Position       int32
+	Status         string
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
+func (q *Queries) CreateBook(ctx context.Context, arg CreateBookParams) (CreateBookRow, error) {
 	row := q.db.QueryRow(ctx, createBook,
 		arg.Slug,
 		arg.Title,
 		arg.Position,
 		arg.Status,
 	)
-	var i Book
+	var i CreateBookRow
 	err := row.Scan(
 		&i.ID,
 		&i.Slug,
@@ -53,11 +71,11 @@ func (q *Queries) CreateBook(ctx context.Context, arg CreateBookParams) (Book, e
 }
 
 const createChapter = `-- name: CreateChapter :one
-INSERT INTO chapters (book_id, slug, title, level, tags, body_md, position, status)
+WITH saved AS (INSERT INTO chapters (book_id, slug, title, level, tags, body_md, position, status)
 VALUES ($1, $2, $3, $4,
         COALESCE($5::text[], '{}'::text[]), $6,
         $7, $8)
-RETURNING id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at
+RETURNING id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at), release AS (INSERT INTO chapter_publications(chapter_id,slug,title,level,tags,body_md) SELECT id,slug,title,level,tags,body_md FROM saved WHERE status='published' ON CONFLICT (chapter_id) DO UPDATE SET slug=EXCLUDED.slug,title=EXCLUDED.title,level=EXCLUDED.level,tags=EXCLUDED.tags,body_md=EXCLUDED.body_md,published_at=clock_timestamp()) SELECT id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at FROM saved
 `
 
 type CreateChapterParams struct {
@@ -71,7 +89,21 @@ type CreateChapterParams struct {
 	Status   string
 }
 
-func (q *Queries) CreateChapter(ctx context.Context, arg CreateChapterParams) (Chapter, error) {
+type CreateChapterRow struct {
+	ID        pgtype.UUID
+	BookID    pgtype.UUID
+	Slug      string
+	Title     string
+	Level     *string
+	Tags      []string
+	BodyMd    string
+	Position  int32
+	Status    string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) CreateChapter(ctx context.Context, arg CreateChapterParams) (CreateChapterRow, error) {
 	row := q.db.QueryRow(ctx, createChapter,
 		arg.BookID,
 		arg.Slug,
@@ -82,7 +114,7 @@ func (q *Queries) CreateChapter(ctx context.Context, arg CreateChapterParams) (C
 		arg.Position,
 		arg.Status,
 	)
-	var i Chapter
+	var i CreateChapterRow
 	err := row.Scan(
 		&i.ID,
 		&i.BookID,
@@ -155,12 +187,12 @@ func (q *Queries) GetChapterBySlug(ctx context.Context, arg GetChapterBySlugPara
 }
 
 const getPublishedBookBySlug = `-- name: GetPublishedBookBySlug :one
-SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at FROM books WHERE slug = $1 AND status = 'published'
+SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at FROM published_books WHERE slug = $1
 `
 
-func (q *Queries) GetPublishedBookBySlug(ctx context.Context, slug string) (Book, error) {
+func (q *Queries) GetPublishedBookBySlug(ctx context.Context, slug string) (PublishedBook, error) {
 	row := q.db.QueryRow(ctx, getPublishedBookBySlug, slug)
-	var i Book
+	var i PublishedBook
 	err := row.Scan(
 		&i.ID,
 		&i.Slug,
@@ -182,8 +214,8 @@ func (q *Queries) GetPublishedBookBySlug(ctx context.Context, slug string) (Book
 }
 
 const getPublishedChapterBySlug = `-- name: GetPublishedChapterBySlug :one
-SELECT c.id, c.book_id, c.slug, c.title, c.level, c.tags, c.body_md, c.position, c.status, c.created_at, c.updated_at FROM chapters c
-JOIN books b ON b.id = c.book_id
+SELECT c.id, c.book_id, c.slug, c.title, c.level, c.tags, c.body_md, c.position, c.status, c.created_at, c.updated_at FROM published_chapters c
+JOIN published_books b ON b.id = c.book_id
 WHERE c.book_id = $1 AND c.slug = $2
   AND c.status = 'published' AND b.status = 'published'
 `
@@ -193,9 +225,9 @@ type GetPublishedChapterBySlugParams struct {
 	Slug   string
 }
 
-func (q *Queries) GetPublishedChapterBySlug(ctx context.Context, arg GetPublishedChapterBySlugParams) (Chapter, error) {
+func (q *Queries) GetPublishedChapterBySlug(ctx context.Context, arg GetPublishedChapterBySlugParams) (PublishedChapter, error) {
 	row := q.db.QueryRow(ctx, getPublishedChapterBySlug, arg.BookID, arg.Slug)
-	var i Chapter
+	var i PublishedChapter
 	err := row.Scan(
 		&i.ID,
 		&i.BookID,
@@ -289,10 +321,10 @@ func (q *Queries) ListImportChapters(ctx context.Context) ([]Chapter, error) {
 }
 
 const listPublishedBookSummaries = `-- name: ListPublishedBookSummaries :many
-SELECT b.id, b.slug, b.title, b.subtitle, b.eyebrow, b.cover_color, b.cover_text_color, b.cover_image_url, b.spine_width, b.height, b.tilt, b.position, b.status, b.created_at, b.updated_at, count(c.id)::integer AS chapter_count,
-count(c.id) FILTER (WHERE length(btrim(c.body_md, E' \t\r\n')) > 0)::integer AS written_count
-FROM books b LEFT JOIN chapters c ON c.book_id=b.id AND c.status='published'
-WHERE b.status='published' GROUP BY b.id ORDER BY b.position
+SELECT b.id, b.slug, b.title, b.subtitle, b.eyebrow, b.cover_color, b.cover_text_color, b.cover_image_url, b.spine_width, b.height, b.tilt, b.position, b.status, b.created_at, b.updated_at,
+(SELECT count(*)::integer FROM published_chapters c WHERE c.book_id=b.id) AS chapter_count,
+(SELECT count(*)::integer FROM published_chapters c WHERE c.book_id=b.id AND length(btrim(c.body_md,E' \t\r\n'))>0) AS written_count
+FROM published_books b ORDER BY b.position
 `
 
 type ListPublishedBookSummariesRow struct {
@@ -354,19 +386,19 @@ func (q *Queries) ListPublishedBookSummaries(ctx context.Context) ([]ListPublish
 }
 
 const listPublishedBooks = `-- name: ListPublishedBooks :many
-SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at FROM books WHERE status = 'published'
+SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at FROM published_books
 ORDER BY position
 `
 
-func (q *Queries) ListPublishedBooks(ctx context.Context) ([]Book, error) {
+func (q *Queries) ListPublishedBooks(ctx context.Context) ([]PublishedBook, error) {
 	rows, err := q.db.Query(ctx, listPublishedBooks)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Book{}
+	items := []PublishedBook{}
 	for rows.Next() {
-		var i Book
+		var i PublishedBook
 		if err := rows.Scan(
 			&i.ID,
 			&i.Slug,
@@ -396,7 +428,7 @@ func (q *Queries) ListPublishedBooks(ctx context.Context) ([]Book, error) {
 
 const listPublishedChapterSummaries = `-- name: ListPublishedChapterSummaries :many
 SELECT c.id,c.book_id,c.slug,c.title,c.position, length(btrim(c.body_md, E' \t\r\n')) > 0 AS written
-FROM chapters c JOIN books b ON b.id=c.book_id
+FROM published_chapters c JOIN published_books b ON b.id=c.book_id
 WHERE c.book_id=$1 AND c.status='published' AND b.status='published' ORDER BY c.position
 `
 
@@ -437,22 +469,22 @@ func (q *Queries) ListPublishedChapterSummaries(ctx context.Context, bookID pgty
 }
 
 const listPublishedChapters = `-- name: ListPublishedChapters :many
-SELECT c.id, c.book_id, c.slug, c.title, c.level, c.tags, c.body_md, c.position, c.status, c.created_at, c.updated_at FROM chapters c
-JOIN books b ON b.id = c.book_id
+SELECT c.id, c.book_id, c.slug, c.title, c.level, c.tags, c.body_md, c.position, c.status, c.created_at, c.updated_at FROM published_chapters c
+JOIN published_books b ON b.id = c.book_id
 WHERE c.book_id = $1 AND c.status = 'published' AND b.status = 'published'
 ORDER BY c.position
 `
 
 // Only published chapters of a published book may reach the reader.
-func (q *Queries) ListPublishedChapters(ctx context.Context, bookID pgtype.UUID) ([]Chapter, error) {
+func (q *Queries) ListPublishedChapters(ctx context.Context, bookID pgtype.UUID) ([]PublishedChapter, error) {
 	rows, err := q.db.Query(ctx, listPublishedChapters, bookID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := []Chapter{}
+	items := []PublishedChapter{}
 	for rows.Next() {
-		var i Chapter
+		var i PublishedChapter
 		if err := rows.Scan(
 			&i.ID,
 			&i.BookID,
@@ -486,12 +518,12 @@ func (q *Queries) LockContentImport(ctx context.Context) error {
 }
 
 const saveImportedBook = `-- name: SaveImportedBook :one
-INSERT INTO books (slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt,position,status)
+WITH saved AS (INSERT INTO books (slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt,position,status)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 ON CONFLICT (slug) DO UPDATE SET title=EXCLUDED.title,subtitle=EXCLUDED.subtitle,eyebrow=EXCLUDED.eyebrow,
 cover_color=EXCLUDED.cover_color,cover_text_color=EXCLUDED.cover_text_color,cover_image_url=EXCLUDED.cover_image_url,
 spine_width=EXCLUDED.spine_width,height=EXCLUDED.height,tilt=EXCLUDED.tilt,position=EXCLUDED.position,status=EXCLUDED.status
-RETURNING id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at
+RETURNING id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at), release AS (INSERT INTO book_publications(book_id,slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt) SELECT id,slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt FROM saved WHERE status='published' ON CONFLICT (book_id) DO UPDATE SET slug=EXCLUDED.slug,title=EXCLUDED.title,subtitle=EXCLUDED.subtitle,eyebrow=EXCLUDED.eyebrow,cover_color=EXCLUDED.cover_color,cover_text_color=EXCLUDED.cover_text_color,cover_image_url=EXCLUDED.cover_image_url,spine_width=EXCLUDED.spine_width,height=EXCLUDED.height,tilt=EXCLUDED.tilt,published_at=clock_timestamp()) SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at FROM saved
 `
 
 type SaveImportedBookParams struct {
@@ -509,7 +541,25 @@ type SaveImportedBookParams struct {
 	Status         string
 }
 
-func (q *Queries) SaveImportedBook(ctx context.Context, arg SaveImportedBookParams) (Book, error) {
+type SaveImportedBookRow struct {
+	ID             pgtype.UUID
+	Slug           string
+	Title          string
+	Subtitle       *string
+	Eyebrow        *string
+	CoverColor     string
+	CoverTextColor string
+	CoverImageUrl  *string
+	SpineWidth     int16
+	Height         int16
+	Tilt           float32
+	Position       int32
+	Status         string
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
+func (q *Queries) SaveImportedBook(ctx context.Context, arg SaveImportedBookParams) (SaveImportedBookRow, error) {
 	row := q.db.QueryRow(ctx, saveImportedBook,
 		arg.Slug,
 		arg.Title,
@@ -524,7 +574,7 @@ func (q *Queries) SaveImportedBook(ctx context.Context, arg SaveImportedBookPara
 		arg.Position,
 		arg.Status,
 	)
-	var i Book
+	var i SaveImportedBookRow
 	err := row.Scan(
 		&i.ID,
 		&i.Slug,
@@ -546,11 +596,11 @@ func (q *Queries) SaveImportedBook(ctx context.Context, arg SaveImportedBookPara
 }
 
 const saveImportedChapter = `-- name: SaveImportedChapter :one
-INSERT INTO chapters (book_id,slug,title,level,tags,body_md,position,status)
+WITH saved AS (INSERT INTO chapters (book_id,slug,title,level,tags,body_md,position,status)
 VALUES ($1,$2,$3,$4,COALESCE($5::text[],'{}'::text[]),$6,$7,$8)
 ON CONFLICT (slug) DO UPDATE SET title=EXCLUDED.title,level=EXCLUDED.level,tags=EXCLUDED.tags,
 body_md=EXCLUDED.body_md,position=EXCLUDED.position,status=EXCLUDED.status
-RETURNING id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at
+RETURNING id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at), release AS (INSERT INTO chapter_publications(chapter_id,slug,title,level,tags,body_md) SELECT id,slug,title,level,tags,body_md FROM saved WHERE status='published' ON CONFLICT (chapter_id) DO UPDATE SET slug=EXCLUDED.slug,title=EXCLUDED.title,level=EXCLUDED.level,tags=EXCLUDED.tags,body_md=EXCLUDED.body_md,published_at=clock_timestamp()) SELECT id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at FROM saved
 `
 
 type SaveImportedChapterParams struct {
@@ -564,7 +614,21 @@ type SaveImportedChapterParams struct {
 	Status   string
 }
 
-func (q *Queries) SaveImportedChapter(ctx context.Context, arg SaveImportedChapterParams) (Chapter, error) {
+type SaveImportedChapterRow struct {
+	ID        pgtype.UUID
+	BookID    pgtype.UUID
+	Slug      string
+	Title     string
+	Level     *string
+	Tags      []string
+	BodyMd    string
+	Position  int32
+	Status    string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
+func (q *Queries) SaveImportedChapter(ctx context.Context, arg SaveImportedChapterParams) (SaveImportedChapterRow, error) {
 	row := q.db.QueryRow(ctx, saveImportedChapter,
 		arg.BookID,
 		arg.Slug,
@@ -575,7 +639,7 @@ func (q *Queries) SaveImportedChapter(ctx context.Context, arg SaveImportedChapt
 		arg.Position,
 		arg.Status,
 	)
-	var i Chapter
+	var i SaveImportedChapterRow
 	err := row.Scan(
 		&i.ID,
 		&i.BookID,

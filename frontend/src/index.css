@@ -165,7 +165,8 @@
  * Reading themes set `html[data-reader-theme]` (+ the `.dark` class for Night/Focus) while
  * the reader is open, so popovers rendered in portals pick up the same colours.
  */
-html[data-reader-theme] {
+html[data-reader-theme],
+.reader-preview {
   --desk: #e7dfcf;
   --paper: #fdfaf4;
   --paper-edge: #ddd1bc;
@@ -193,6 +194,7 @@ html[data-reader-theme='sepia'] {
   --paper-edge: #d3bf98;
   --gutter: rgb(90 60 20 / 0.18);
 }
+.dark .reader-preview,
 html[data-reader-theme='night'],
 html[data-reader-theme='focus'] {
   --desk: #0f0c0a;
@@ -343,7 +345,7 @@ html[data-reader-theme='focus'] .reader-stage::after {
 .reader-page {
   position: relative;
   overflow: hidden;
-  background-color: var(--paper);
+  background-color: var(--paper, var(--card));
   color: var(--foreground);
 }
 .reader-page-left {

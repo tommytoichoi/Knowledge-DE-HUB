@@ -2,6 +2,8 @@ package impl
 
 import (
 	"context"
+	"math"
+	"net/url"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -24,7 +26,7 @@ func NewAdminContentService(repo repository.AdminContentRepository) *AdminConten
 	return &AdminContentServiceImpl{repo: repo}
 }
 func adminBookDTO(b entity.Book) dto.AdminBook {
-	return dto.AdminBook{Book: bookDTO(b), ID: b.ID, Position: b.Position, Status: b.Status, UpdatedAt: b.UpdatedAt}
+	return dto.AdminBook{Book: bookDTO(b), ID: b.ID, Position: b.Position, Status: b.Status, UpdatedAt: b.UpdatedAt, PublishedAt: b.PublishedAt, HasUnpublishedChanges: b.PublishedAt == nil || b.HasUnpublishedChanges}
 }
 func adminChapterDTO(c entity.Chapter) dto.AdminChapter {
 	var level *string
@@ -32,7 +34,7 @@ func adminChapterDTO(c entity.Chapter) dto.AdminChapter {
 		value := string(*c.Level)
 		level = &value
 	}
-	return dto.AdminChapter{Chapter: dto.Chapter{Slug: c.Slug, Title: c.Title, Level: level, Tags: c.Tags, BodyMD: c.BodyMD, UpdatedAt: c.UpdatedAt}, ID: c.ID, Position: c.Position, Status: c.Status}
+	return dto.AdminChapter{Chapter: dto.Chapter{Slug: c.Slug, Title: c.Title, Level: level, Tags: c.Tags, BodyMD: c.BodyMD, UpdatedAt: c.UpdatedAt}, ID: c.ID, Position: c.Position, Status: c.Status, PublishedAt: c.PublishedAt, HasUnpublishedChanges: c.PublishedAt == nil || c.HasUnpublishedChanges}
 }
 func (s *AdminContentServiceImpl) ListBooks(ctx context.Context, search string) ([]dto.AdminBook, error) {
 	if utf8.RuneCountInString(search) > 200 {
@@ -65,7 +67,7 @@ func (s *AdminContentServiceImpl) GetBook(ctx context.Context, slug string) (dto
 	}
 	out := dto.AdminBookDetail{AdminBook: adminBookDTO(b), Chapters: make([]dto.AdminChapterSummary, 0, len(chapters))}
 	for _, c := range chapters {
-		out.Chapters = append(out.Chapters, dto.AdminChapterSummary{ID: c.Chapter.ID, Slug: c.Chapter.Slug, Title: c.Chapter.Title, Position: c.Chapter.Position, Status: c.Chapter.Status, UpdatedAt: c.Chapter.UpdatedAt, Written: c.Written})
+		out.Chapters = append(out.Chapters, dto.AdminChapterSummary{ID: c.Chapter.ID, Slug: c.Chapter.Slug, Title: c.Chapter.Title, Position: c.Chapter.Position, Status: c.Chapter.Status, UpdatedAt: c.Chapter.UpdatedAt, Written: c.Written, PublishedAt: c.Chapter.PublishedAt, HasUnpublishedChanges: c.Chapter.PublishedAt == nil || c.Chapter.HasUnpublishedChanges})
 		if c.Written {
 			out.WrittenCount++
 		}
@@ -115,6 +117,27 @@ func validateBook(b entity.Book) error {
 	if !validStatus(b.Status) {
 		v.Add("status", "must be draft or published")
 	}
+	if !colorPattern.MatchString(b.CoverColor) {
+		v.Add("coverColor", "use a six-digit hex colour")
+	}
+	if !colorPattern.MatchString(b.CoverTextColor) {
+		v.Add("coverTextColor", "use a six-digit hex colour")
+	}
+	if b.SpineWidth < 12 || b.SpineWidth > 80 {
+		v.Add("spineWidth", "must be between 12 and 80")
+	}
+	if b.Height < 240 || b.Height > 400 {
+		v.Add("height", "must be between 240 and 400")
+	}
+	if math.IsNaN(float64(b.Tilt)) || math.IsInf(float64(b.Tilt), 0) || b.Tilt < -8 || b.Tilt > 8 {
+		v.Add("tilt", "must be between -8 and 8")
+	}
+	if b.CoverImageURL != nil {
+		u, err := url.Parse(*b.CoverImageURL)
+		if err != nil || len(*b.CoverImageURL) > 2048 || u.Host == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
+			v.Add("coverImageUrl", "use an absolute HTTP(S) image URL or clear it")
+		}
+	}
 	return v.Err()
 }
 func validateChapter(c entity.Chapter) error {
@@ -155,7 +178,7 @@ func applyRequired[T any](v *apperr.Validation, name string, field dto.Field[T],
 	}
 }
 func (s *AdminContentServiceImpl) CreateBook(ctx context.Context, actor string, in dto.CreateAdminBook) (dto.AdminBookDetail, error) {
-	b := entity.Book{Slug: in.Slug, Title: in.Title, Subtitle: in.Subtitle, Eyebrow: in.Eyebrow, Status: enum.StatusDraft}
+	b := entity.Book{Slug: in.Slug, Title: in.Title, Subtitle: in.Subtitle, Eyebrow: in.Eyebrow, Status: enum.StatusDraft, CoverColor: "#1E293B", CoverTextColor: "#F1F5F9", SpineWidth: 40, Height: 340}
 	if err := validateBook(b); err != nil {
 		return dto.AdminBookDetail{}, err
 	}
@@ -168,7 +191,7 @@ func (s *AdminContentServiceImpl) CreateBook(ctx context.Context, actor string, 
 func (s *AdminContentServiceImpl) UpdateBook(ctx context.Context, actor, slug string, in dto.PatchAdminBook) (dto.AdminBookDetail, error) {
 	v := apperr.NewValidation()
 	checkVersion(v, in.UpdatedAt)
-	if !in.Slug.Present && !in.Title.Present && !in.Subtitle.Present && !in.Eyebrow.Present && !in.Status.Present {
+	if !in.Slug.Present && !in.Title.Present && !in.Subtitle.Present && !in.Eyebrow.Present && !in.Status.Present && !in.CoverColor.Present && !in.CoverTextColor.Present && !in.CoverImageURL.Present && !in.SpineWidth.Present && !in.Height.Present && !in.Tilt.Present {
 		v.Add("patch", "provide at least one field to change")
 	}
 	if err := v.Err(); err != nil {
@@ -183,7 +206,17 @@ func (s *AdminContentServiceImpl) UpdateBook(ctx context.Context, actor, slug st
 	}
 	applyRequired(v, "slug", in.Slug, &b.Slug)
 	applyRequired(v, "title", in.Title, &b.Title)
-	applyRequired(v, "status", in.Status, &b.Status)
+	if in.Status.Present {
+		v.Add("status", "save the draft first, then use the explicit publish/unpublish action")
+	}
+	applyRequired(v, "coverColor", in.CoverColor, &b.CoverColor)
+	applyRequired(v, "coverTextColor", in.CoverTextColor, &b.CoverTextColor)
+	applyRequired(v, "spineWidth", in.SpineWidth, &b.SpineWidth)
+	applyRequired(v, "height", in.Height, &b.Height)
+	applyRequired(v, "tilt", in.Tilt, &b.Tilt)
+	if in.CoverImageURL.Present {
+		b.CoverImageURL = in.CoverImageURL.Value
+	}
 	if in.Subtitle.Present {
 		b.Subtitle = in.Subtitle.Value
 	}
@@ -253,7 +286,9 @@ func (s *AdminContentServiceImpl) UpdateChapter(ctx context.Context, actor, book
 	applyRequired(v, "title", in.Title, &c.Title)
 	applyRequired(v, "tags", in.Tags, &c.Tags)
 	applyRequired(v, "bodyMd", in.BodyMD, &c.BodyMD)
-	applyRequired(v, "status", in.Status, &c.Status)
+	if in.Status.Present {
+		v.Add("status", "save the draft first, then use the explicit publish/unpublish action")
+	}
 	if in.Level.Present {
 		c.Level = in.Level.Value
 	}
@@ -264,7 +299,10 @@ func (s *AdminContentServiceImpl) UpdateChapter(ctx context.Context, actor, book
 		return dto.AdminChapter{}, err
 	}
 	saved, err := s.repo.UpdateChapter(ctx, actor, bookSlug, slug, in.UpdatedAt, c)
-	return adminChapterDTO(saved), err
+	if err != nil {
+		return dto.AdminChapter{}, err
+	}
+	return s.GetChapter(ctx, bookSlug, saved.Slug)
 }
 func (s *AdminContentServiceImpl) DeleteChapter(ctx context.Context, actor, bookSlug, slug string, in dto.ContentVersion, confirm bool) error {
 	if err := confirmDelete(in, confirm); err != nil {
@@ -310,4 +348,45 @@ func (s *AdminContentServiceImpl) ReorderChapters(ctx context.Context, actor, sl
 		return dto.AdminBookDetail{}, err
 	}
 	return s.GetBook(ctx, slug)
+}
+
+func (s *AdminContentServiceImpl) SetBookPublication(ctx context.Context, actor, slug string, in dto.ContentVersion, publish bool) (dto.AdminBookDetail, error) {
+	v := apperr.NewValidation()
+	checkVersion(v, in.UpdatedAt)
+	if err := v.Err(); err != nil {
+		return dto.AdminBookDetail{}, err
+	}
+	b, err := s.repo.GetBook(ctx, slug)
+	if err != nil {
+		return dto.AdminBookDetail{}, err
+	}
+	if publish {
+		if err = validateBook(b); err != nil {
+			return dto.AdminBookDetail{}, err
+		}
+	}
+	if err = s.repo.SetBookPublication(ctx, actor, slug, in.UpdatedAt, publish); err != nil {
+		return dto.AdminBookDetail{}, err
+	}
+	return s.GetBook(ctx, slug)
+}
+func (s *AdminContentServiceImpl) SetChapterPublication(ctx context.Context, actor, bookSlug, slug string, in dto.ContentVersion, publish bool) (dto.AdminChapter, error) {
+	v := apperr.NewValidation()
+	checkVersion(v, in.UpdatedAt)
+	if err := v.Err(); err != nil {
+		return dto.AdminChapter{}, err
+	}
+	c, err := s.chapter(ctx, bookSlug, slug)
+	if err != nil {
+		return dto.AdminChapter{}, err
+	}
+	if publish {
+		if err = validateChapter(c); err != nil {
+			return dto.AdminChapter{}, err
+		}
+	}
+	if err = s.repo.SetChapterPublication(ctx, actor, bookSlug, slug, in.UpdatedAt, publish); err != nil {
+		return dto.AdminChapter{}, err
+	}
+	return s.GetChapter(ctx, bookSlug, slug)
 }

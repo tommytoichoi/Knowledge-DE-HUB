@@ -63,6 +63,7 @@ export function useBookPages(
   geometry: PageGeometry | null,
   typography: string,
   chapterOffset = 0,
+  sourceMapping = false,
 ) {
   const flows = useRef(new Map<string, HTMLElement>())
   const [pages, setPages] = useState<Page[]>([])
@@ -91,7 +92,7 @@ export function useBookPages(
       const el = flows.current.get(c.slug)
       out.push(
         ...(el
-          ? paginateChapter(el, c.slug, i + chapterOffset, contentH)
+          ? paginateChapter(el, c.slug, i + chapterOffset, contentH, sourceMapping ? notes[c.slug]?.body : undefined)
           : [stubPage(c.slug, i + chapterOffset)]),
       )
     })
@@ -104,6 +105,7 @@ export function useBookPages(
     typography,
     fontsTick,
     chapterOffset,
+    sourceMapping,
   ])
 
   const refs = useMemo(() => {
@@ -131,6 +133,7 @@ export function useBookPages(
             index={i + chapterOffset}
             note={notes[c.slug]}
             flowRef={refs[c.slug]}
+            sourceMapping={sourceMapping}
           />
         ) : null,
       )}

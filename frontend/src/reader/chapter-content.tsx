@@ -2,6 +2,7 @@ import { memo, useMemo } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Element, Root } from 'hast'
+import { annotateSourcePositions } from './source-positions'
 import { blockId } from './anchors'
 import { pad2, READER_PROSE } from './prose'
 import type { Note } from '@/features/content/types'
@@ -12,13 +13,14 @@ import { cn } from '@/lib/utils'
  * and mark the first paragraph for the drop cap. Ids are baked into the HTML, so they
  * survive being copied onto pages.
  */
-function rehypeBlockIds(slug: string) {
+function rehypeBlockIds(slug: string, source?: string) {
   return () => (tree: Root) => {
     let n = 0
     for (const node of tree.children) {
       if (node.type !== 'element') continue
       const el = node as Element
       el.properties = { ...el.properties, dataBlock: blockId(slug, n) }
+      if (source !== undefined) annotateSourcePositions(el, source)
       if (n === 0 && el.tagName === 'p') el.properties.className = ['reader-dropcap']
       n++
     }
@@ -65,14 +67,16 @@ export const ChapterFlow = memo(function ChapterFlow({
   note,
   flowRef,
   className,
+  sourceMapping = false,
 }: {
   slug: string
   index: number
   note: Note
   flowRef?: (el: HTMLDivElement | null) => void
   className?: string
+  sourceMapping?: boolean
 }) {
-  const rehypePlugins = useMemo(() => [rehypeBlockIds(slug)], [slug])
+  const rehypePlugins = useMemo(() => [rehypeBlockIds(slug, sourceMapping ? note.body : undefined)], [slug, sourceMapping, note.body])
   return (
     <div ref={flowRef} data-chapter={slug} className={cn(READER_PROSE, 'relative', className)}>
       <ChapterOpener slug={slug} index={index} note={note} />

@@ -10,13 +10,24 @@ tech is part of the learning.
 | Backend | Go · chi · pgx |
 | App data (OLTP) | PostgreSQL |
 | Analytics (OLAP) | DuckDB *(Phase 2)* |
-| Content | Markdown in [`content/`](content/) |
+| Content | PostgreSQL drafts + published versions; Markdown/YAML seed in [`content/`](content/) |
 
 Read more: [architecture](docs/architecture.md) · [roadmap](docs/roadmap.md) ·
 [decisions (ADRs)](docs/adr/) · [backend tickets](docs/backend-tickets.md) ·
 [feature tickets](docs/feature-tickets.md) · [backend structure](docs/backend-structure.md)
 
 > 🏃 **Forgot how to run it? → [docs/how-to-run.md](docs/how-to-run.md)** (step by step, troubleshooting)
+
+## Current flow (2026-12-09)
+
+- Learner: sign in → shelf → read the last published book/chapter in pages or scroll mode.
+- Admin: Books → Book & cover / Write chapters → edit beside a live preview → Save draft → Publish.
+- Saving an edit to a published item keeps the previous learner version visible.
+  Typing/preview never writes to the server. Unpublish and confirmed delete are explicit actions.
+- Cover colours/shape/image URL and CodeMirror/reader preview are ready. Upload, autosave,
+  revision history, access tiers, user management and dashboard remain tracked work.
+
+[Admin workflow/API](docs/admin-content-flow.md) · [Draft/publication decision](docs/adr/0005-drafts-and-publications.md)
 
 ## Prerequisites
 
@@ -61,7 +72,7 @@ docker compose --profile api up -d --build   # Postgres + Go API (built inside D
 cd frontend && npm install && npm run dev    # UI as usual
 ```
 
-Rebuild after changing Go code: `docker compose --profile api up -d --build api`.
+Rebuild after changing Go code: `docker compose --profile api up -d --build` (also applies migrations).
 Stop everything: `docker compose --profile api down`.
 
 Settings come from environment variables; defaults match `docker-compose.yml`. See

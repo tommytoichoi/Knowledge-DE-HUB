@@ -23,12 +23,14 @@ import {
 } from './flip-book'
 import { PageFace, type BookMeta } from './page-face'
 import type { ReaderMargins } from './reading-settings'
-import type { ContentAnchor, PageGeometry } from './types'
+import { mergeSourceRanges } from './source-ranges'
+import type { ContentAnchor, PageGeometry, VisiblePageSource } from './types'
 import { computeGeometry, useBookPages } from './use-book-pages'
 import type { ReaderBook as ShelfBook, Note } from '@/features/content/types'
 import { cn } from '@/lib/utils'
 
 interface Props {
+  onVisibleSourceChange?: (selection: VisiblePageSource | null) => void
   chapterOffset?: number
   keyboardEnabled?: boolean
   notes: Record<string, Note>
@@ -49,6 +51,7 @@ const turnButton =
 export function PagedReader({
   notes,
   book,
+  onVisibleSourceChange,
   chapter,
   onChapterInView,
   typography,
@@ -85,6 +88,7 @@ export function PagedReader({
     geometry,
     typography,
     chapterOffset,
+    Boolean(onVisibleSourceChange),
   )
   const spread = geometry?.spread ?? false
   const maxView = lastView(pages.length, spread)
@@ -226,6 +230,25 @@ export function PagedReader({
     [pages, geometry, meta],
   )
 
+  // Notify only settled views/re-pagination, never a hover peek or an in-flight leaf.
+  useEffect(() => {
+    if (!onVisibleSourceChange) return
+    const indices = visiblePages(view, spread, pages.length).filter(i => pages[i]?.chapter === chapter)
+    const shown = indices.map(i => pages[i])
+    const body = notes[chapter]?.body
+    if (body === undefined || !shown.length || shown.some(p => p.kind === 'flow' && p.sourceBody !== body)) {
+      onVisibleSourceChange(null)
+      return
+    }
+    onVisibleSourceChange({
+      chapter, body,
+      pages: indices.map(i => i + 1),
+      pageCount: pages.length,
+      ranges: mergeSourceRanges(shown.flatMap(p => p.kind === 'flow' ? p.sourceRanges ?? [] : [])),
+      includesTitle: shown.some(p => p.kind === 'flow' && p.blocks.some(b => b.id === `${chapter}:title`)),
+    })
+  }, [pages, view, spread, chapter, notes, onVisibleSourceChange])
+
   // ── Page counter ──
   const vis = visiblePages(view, spread, pages.length)
   const front = pages[frontPage(view)]
@@ -244,7 +267,7 @@ export function PagedReader({
       >
         {measurer}
         {ready ? (
-          <div className="absolute inset-0 flex items-center justify-center">
+          <div className="absolute inset-0 isolate flex items-center justify-center">
             <FlipBook
               ref={flipRef}
               pageCount={pages.length}

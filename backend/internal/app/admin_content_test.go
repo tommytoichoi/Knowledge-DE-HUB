@@ -92,16 +92,52 @@ func TestAdminContentMainFlow(t *testing.T) {
 		t.Fatal("PATCH null/omitted semantics broken")
 	}
 	request("PATCH", root+"/new-book", map[string]any{"updatedAt": book.UpdatedAt, "title": nil}, 422)
-	chapter = decodeAdmin[dto.AdminChapter](t, request("PATCH", root+"/new-book/chapters/new-chapter", map[string]any{"updatedAt": chapter.UpdatedAt, "status": "published"}, 200))
+	chapter = decodeAdmin[dto.AdminChapter](t, request("POST", root+"/new-book/chapters/new-chapter/publish", map[string]any{"updatedAt": chapter.UpdatedAt}, 200))
 	if w := authRequest(t, router, "GET", "/api/v1/books/new-book/chapters/new-chapter", nil, reader, nil); w.Code != 404 {
 		t.Fatal("chapter of a draft book leaked")
 	}
 	book = decodeAdmin[dto.AdminBookDetail](t, request("GET", root+"/new-book", nil, 200))
-	book = decodeAdmin[dto.AdminBookDetail](t, request("PATCH", root+"/new-book", map[string]any{"updatedAt": book.UpdatedAt, "status": "published"}, 200))
+	book = decodeAdmin[dto.AdminBookDetail](t, request("POST", root+"/new-book/publish", map[string]any{"updatedAt": book.UpdatedAt}, 200))
 	w := authRequest(t, router, "GET", "/api/v1/books/new-book/chapters/new-chapter", nil, reader, nil)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), "Learner-visible content") {
 		t.Fatal("published content missing")
 	}
+	t.Run("drafts stay private until explicit publication", func(t *testing.T) {
+		request("PATCH", root+"/new-book/chapters/new-chapter", map[string]any{"updatedAt": chapter.UpdatedAt, "status": "published", "bodyMd": "MUST_NOT_LEAK"}, 422)
+		before := decodeAdmin[dto.Chapter](t, authRequest(t, router, "GET", "/api/v1/books/new-book/chapters/new-chapter", nil, reader, nil))
+		stale := chapter.UpdatedAt
+		chapter = decodeAdmin[dto.AdminChapter](t, request("PATCH", root+"/new-book/chapters/new-chapter", map[string]any{"updatedAt": chapter.UpdatedAt, "title": "Saved private draft", "bodyMd": "PRIVATE_DRAFT_SENTINEL", "level": "advanced", "tags": []string{"private"}}, 200))
+		if !chapter.HasUnpublishedChanges || chapter.Status != "published" {
+			t.Fatal("saving a draft changed publication visibility")
+		}
+		live := decodeAdmin[dto.Chapter](t, authRequest(t, router, "GET", "/api/v1/books/new-book/chapters/new-chapter", nil, reader, nil))
+		if live.BodyMD != before.BodyMD || live.Title != before.Title || !live.UpdatedAt.Equal(before.UpdatedAt) {
+			t.Fatal("saved draft leaked to learner")
+		}
+		book = decodeAdmin[dto.AdminBookDetail](t, request("GET", root+"/new-book", nil, 200))
+		book = decodeAdmin[dto.AdminBookDetail](t, request("PATCH", root+"/new-book", map[string]any{"updatedAt": book.UpdatedAt, "title": "Private cover title", "coverColor": "#FFFFFF", "coverTextColor": "#111111"}, 200))
+		publicBook := decodeAdmin[dto.BookDetail](t, authRequest(t, router, "GET", "/api/v1/books/new-book", nil, reader, nil))
+		if publicBook.Title == book.Title || publicBook.CoverColor == book.CoverColor {
+			t.Fatal("draft cover metadata leaked")
+		}
+		request("POST", root+"/new-book/chapters/new-chapter/publish", map[string]any{"updatedAt": stale}, 409)
+		chapter = decodeAdmin[dto.AdminChapter](t, request("POST", root+"/new-book/chapters/new-chapter/publish", map[string]any{"updatedAt": chapter.UpdatedAt}, 200))
+		live = decodeAdmin[dto.Chapter](t, authRequest(t, router, "GET", "/api/v1/books/new-book/chapters/new-chapter", nil, reader, nil))
+		if live.BodyMD != "PRIVATE_DRAFT_SENTINEL" || chapter.HasUnpublishedChanges {
+			t.Fatal("publish did not release saved chapter")
+		}
+		// Publishing a chapter does not publish a pending book-cover draft.
+		publicBook = decodeAdmin[dto.BookDetail](t, authRequest(t, router, "GET", "/api/v1/books/new-book", nil, reader, nil))
+		if publicBook.Title == "Private cover title" {
+			t.Fatal("chapter publish released unrelated book draft")
+		}
+		book = decodeAdmin[dto.AdminBookDetail](t, request("GET", root+"/new-book", nil, 200))
+		book = decodeAdmin[dto.AdminBookDetail](t, request("POST", root+"/new-book/publish", map[string]any{"updatedAt": book.UpdatedAt}, 200))
+		publicBook = decodeAdmin[dto.BookDetail](t, authRequest(t, router, "GET", "/api/v1/books/new-book", nil, reader, nil))
+		if publicBook.Title != book.Title || publicBook.CoverColor != book.CoverColor || book.HasUnpublishedChanges {
+			t.Fatal("book publication failed")
+		}
+	})
 	t.Run("duplicate slug and cross-book access cannot mutate another chapter", func(t *testing.T) {
 		request("POST", root, map[string]any{"slug": "new-book", "title": "Duplicate"}, 409)
 		other := decodeAdmin[dto.AdminBookDetail](t, request("POST", root, map[string]any{"slug": "other-book", "title": "Other"}, 201))
@@ -152,7 +188,7 @@ func TestAdminContentMainFlow(t *testing.T) {
 		t.Fatal("book reorder failed")
 	}
 	chapter = decodeAdmin[dto.AdminChapter](t, request("GET", root+"/new-book/chapters/new-chapter", nil, 200))
-	chapter = decodeAdmin[dto.AdminChapter](t, request("PATCH", root+"/new-book/chapters/new-chapter", map[string]any{"updatedAt": chapter.UpdatedAt, "status": "draft"}, 200))
+	chapter = decodeAdmin[dto.AdminChapter](t, request("POST", root+"/new-book/chapters/new-chapter/unpublish", map[string]any{"updatedAt": chapter.UpdatedAt}, 200))
 	if w := authRequest(t, router, "GET", "/api/v1/books/new-book/chapters/new-chapter", nil, reader, nil); w.Code != 404 {
 		t.Fatal("unpublished chapter leaked")
 	}

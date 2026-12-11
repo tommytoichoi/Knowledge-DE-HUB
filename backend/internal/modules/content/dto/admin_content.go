@@ -18,6 +18,8 @@ func (f *Field[T]) UnmarshalJSON(data []byte) error {
 }
 
 type AdminBook struct {
+	PublishedAt           *time.Time `json:"publishedAt,omitempty"`
+	HasUnpublishedChanges bool       `json:"hasUnpublishedChanges"`
 	Book
 	ID        string                 `json:"id"`
 	Position  int32                  `json:"position"`
@@ -25,19 +27,23 @@ type AdminBook struct {
 	UpdatedAt time.Time              `json:"updatedAt"`
 }
 type AdminChapterSummary struct {
-	ID        string                 `json:"id"`
-	Slug      string                 `json:"slug"`
-	Title     string                 `json:"title"`
-	Position  int32                  `json:"position"`
-	Status    enum.PublicationStatus `json:"status"`
-	UpdatedAt time.Time              `json:"updatedAt"`
-	Written   bool                   `json:"written"`
+	PublishedAt           *time.Time             `json:"publishedAt,omitempty"`
+	HasUnpublishedChanges bool                   `json:"hasUnpublishedChanges"`
+	ID                    string                 `json:"id"`
+	Slug                  string                 `json:"slug"`
+	Title                 string                 `json:"title"`
+	Position              int32                  `json:"position"`
+	Status                enum.PublicationStatus `json:"status"`
+	UpdatedAt             time.Time              `json:"updatedAt"`
+	Written               bool                   `json:"written"`
 }
 type AdminBookDetail struct {
 	AdminBook
 	Chapters []AdminChapterSummary `json:"chapters"`
 }
 type AdminChapter struct {
+	PublishedAt           *time.Time `json:"publishedAt,omitempty"`
+	HasUnpublishedChanges bool       `json:"hasUnpublishedChanges"`
 	Chapter
 	ID       string                 `json:"id"`
 	Position int32                  `json:"position"`
@@ -50,12 +56,18 @@ type CreateAdminBook struct {
 	Eyebrow  *string `json:"eyebrow"`
 }
 type PatchAdminBook struct {
-	UpdatedAt time.Time                     `json:"updatedAt"`
-	Slug      Field[string]                 `json:"slug"`
-	Title     Field[string]                 `json:"title"`
-	Subtitle  Field[string]                 `json:"subtitle"`
-	Eyebrow   Field[string]                 `json:"eyebrow"`
-	Status    Field[enum.PublicationStatus] `json:"status"`
+	UpdatedAt      time.Time                     `json:"updatedAt"`
+	Slug           Field[string]                 `json:"slug"`
+	Title          Field[string]                 `json:"title"`
+	Subtitle       Field[string]                 `json:"subtitle"`
+	Eyebrow        Field[string]                 `json:"eyebrow"`
+	Status         Field[enum.PublicationStatus] `json:"status"`
+	CoverColor     Field[string]                 `json:"coverColor"`
+	CoverTextColor Field[string]                 `json:"coverTextColor"`
+	CoverImageURL  Field[string]                 `json:"coverImageUrl"`
+	SpineWidth     Field[int16]                  `json:"spineWidth"`
+	Height         Field[int16]                  `json:"height"`
+	Tilt           Field[float32]                `json:"tilt"`
 }
 type CreateAdminChapter struct {
 	UpdatedAt time.Time   `json:"updatedAt"` // parent book version guards a stale chapter list

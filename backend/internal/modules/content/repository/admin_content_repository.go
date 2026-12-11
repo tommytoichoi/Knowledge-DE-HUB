@@ -7,6 +7,8 @@ import (
 )
 
 type AdminContentRepository interface {
+	SetBookPublication(context.Context, string, string, time.Time, bool) error
+	SetChapterPublication(context.Context, string, string, string, time.Time, bool) error
 	ListBooks(context.Context, string) ([]entity.BookSummary, error)
 	GetBook(context.Context, string) (entity.Book, error)
 	ListChapters(context.Context, string) ([]entity.AdminChapterSummary, error)

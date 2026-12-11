@@ -37,22 +37,31 @@ func (r *AdminContentRepositoryImpl) ListBooks(ctx context.Context, search strin
 		return nil, postgres.WrapError("list admin books", err)
 	}
 	result := make([]entity.BookSummary, 0, len(rows))
-	for _, b := range rows {
-		result = append(result, entity.BookSummary{Book: bookEntity(dbgen.Book{ID: b.ID, Slug: b.Slug, Title: b.Title, Subtitle: b.Subtitle, Eyebrow: b.Eyebrow, CoverColor: b.CoverColor, CoverTextColor: b.CoverTextColor, CoverImageUrl: b.CoverImageUrl, SpineWidth: b.SpineWidth, Height: b.Height, Tilt: b.Tilt, Position: b.Position, Status: b.Status, CreatedAt: b.CreatedAt, UpdatedAt: b.UpdatedAt}), ChapterCount: b.ChapterCount, WrittenCount: b.WrittenCount})
+	for _, row := range rows {
+		b := bookEntity(row.Book)
+		b.PublishedAt = postgres.OptionalTime(row.PublishedAt)
+		b.HasUnpublishedChanges = publicationChanged(row.HasUnpublishedChanges)
+		result = append(result, entity.BookSummary{Book: b, ChapterCount: row.ChapterCount, WrittenCount: row.WrittenCount})
 	}
 	return result, nil
 }
 func (r *AdminContentRepositoryImpl) GetBook(ctx context.Context, slug string) (entity.Book, error) {
-	row, err := r.queries.GetBookBySlug(ctx, slug)
-	return bookEntity(row), postgres.WrapError("get admin book", err)
+	row, err := r.queries.GetAdminBook(ctx, slug)
+	b := bookEntity(row.Book)
+	b.PublishedAt = postgres.OptionalTime(row.PublishedAt)
+	b.HasUnpublishedChanges = publicationChanged(row.HasUnpublishedChanges)
+	return b, postgres.WrapError("get admin book", err)
 }
 func (r *AdminContentRepositoryImpl) GetChapter(ctx context.Context, lookup repository.ChapterLookup) (entity.Chapter, error) {
 	id, err := postgres.UUID(lookup.BookID)
 	if err != nil {
 		return entity.Chapter{}, err
 	}
-	row, err := r.queries.GetChapterBySlug(ctx, dbgen.GetChapterBySlugParams{BookID: id, Slug: lookup.Slug})
-	return chapterEntity(row), postgres.WrapError("get admin chapter", err)
+	row, err := r.queries.GetAdminChapter(ctx, dbgen.GetAdminChapterParams{BookID: id, Slug: lookup.Slug})
+	c := chapterEntity(row.Chapter)
+	c.PublishedAt = postgres.OptionalTime(row.PublishedAt)
+	c.HasUnpublishedChanges = publicationChanged(row.HasUnpublishedChanges)
+	return c, postgres.WrapError("get admin chapter", err)
 }
 func (r *AdminContentRepositoryImpl) ListChapters(ctx context.Context, bookID string) ([]entity.AdminChapterSummary, error) {
 	id, err := postgres.UUID(bookID)
@@ -65,7 +74,7 @@ func (r *AdminContentRepositoryImpl) ListChapters(ctx context.Context, bookID st
 	}
 	result := make([]entity.AdminChapterSummary, 0, len(rows))
 	for _, c := range rows {
-		result = append(result, entity.AdminChapterSummary{Chapter: entity.Chapter{ID: postgres.UUIDString(c.ID), BookID: bookID, Slug: c.Slug, Title: c.Title, Position: c.Position, Status: enum.PublicationStatus(c.Status), UpdatedAt: c.UpdatedAt.Time}, Written: c.Written})
+		result = append(result, entity.AdminChapterSummary{Chapter: entity.Chapter{ID: postgres.UUIDString(c.ID), BookID: bookID, Slug: c.Slug, Title: c.Title, Position: c.Position, Status: enum.PublicationStatus(c.Status), UpdatedAt: c.UpdatedAt.Time, PublishedAt: postgres.OptionalTime(c.PublishedAt), HasUnpublishedChanges: publicationChanged(c.HasUnpublishedChanges)}, Written: c.Written})
 	}
 	return result, nil
 }
@@ -138,7 +147,7 @@ func (r *AdminContentRepositoryImpl) UpdateBook(ctx context.Context, actor, slug
 		if err = versionMatches(old.UpdatedAt, expected); err != nil {
 			return err
 		}
-		row, err := q.UpdateAdminBook(ctx, dbgen.UpdateAdminBookParams{ID: old.ID, Slug: b.Slug, Title: b.Title, Subtitle: b.Subtitle, Eyebrow: b.Eyebrow, Status: string(b.Status)})
+		row, err := q.UpdateAdminBook(ctx, dbgen.UpdateAdminBookParams{ID: old.ID, Slug: b.Slug, Title: b.Title, Subtitle: b.Subtitle, Eyebrow: b.Eyebrow, CoverColor: b.CoverColor, CoverTextColor: b.CoverTextColor, CoverImageUrl: b.CoverImageURL, SpineWidth: b.SpineWidth, Height: b.Height, Tilt: b.Tilt})
 		if err != nil {
 			return err
 		}
@@ -200,7 +209,7 @@ func (r *AdminContentRepositoryImpl) UpdateChapter(ctx context.Context, actor, b
 		if err = versionMatches(old.UpdatedAt, expected); err != nil {
 			return err
 		}
-		row, err := q.UpdateAdminChapter(ctx, dbgen.UpdateAdminChapterParams{ID: old.ID, BookID: b.ID, Slug: c.Slug, Title: c.Title, Level: levelValue(c.Level), Tags: c.Tags, BodyMd: c.BodyMD, Status: string(c.Status)})
+		row, err := q.UpdateAdminChapter(ctx, dbgen.UpdateAdminChapterParams{ID: old.ID, BookID: b.ID, Slug: c.Slug, Title: c.Title, Level: levelValue(c.Level), Tags: c.Tags, BodyMd: c.BodyMD})
 		if err != nil {
 			return err
 		}
@@ -314,5 +323,64 @@ func (r *AdminContentRepositoryImpl) ReorderChapters(ctx context.Context, actor,
 			return contentAudit(ctx, q, a, "chapter.reorder", "book", postgres.UUIDString(b.ID), items)
 		}
 		return nil
+	})
+}
+
+func publicationChanged(value *bool) bool { return value == nil || *value }
+func (r *AdminContentRepositoryImpl) SetBookPublication(ctx context.Context, actor, slug string, expected time.Time, publish bool) error {
+	return r.write(ctx, actor, func(q *dbgen.Queries, a pgtype.UUID) error {
+		b, err := lockBook(ctx, q, slug)
+		if err != nil {
+			return err
+		}
+		if err = versionMatches(b.UpdatedAt, expected); err != nil {
+			return err
+		}
+		status, action := "draft", "book.unpublish"
+		if publish {
+			status = "published"
+			action = "book.publish"
+		}
+		if _, err = q.SetBookPublicationStatus(ctx, dbgen.SetBookPublicationStatusParams{ID: b.ID, Status: status}); err != nil {
+			return err
+		}
+		if publish {
+			if err = q.PublishBookSnapshot(ctx, b.ID); err != nil {
+				return err
+			}
+		}
+		return contentAudit(ctx, q, a, action, "book", postgres.UUIDString(b.ID), map[string]any{"slug": slug})
+	})
+}
+func (r *AdminContentRepositoryImpl) SetChapterPublication(ctx context.Context, actor, bookSlug, slug string, expected time.Time, publish bool) error {
+	return r.write(ctx, actor, func(q *dbgen.Queries, a pgtype.UUID) error {
+		b, err := lockBook(ctx, q, bookSlug)
+		if err != nil {
+			return err
+		}
+		c, err := lockChapter(ctx, q, b, slug)
+		if err != nil {
+			return err
+		}
+		if err = versionMatches(c.UpdatedAt, expected); err != nil {
+			return err
+		}
+		status, action := "draft", "chapter.unpublish"
+		if publish {
+			status = "published"
+			action = "chapter.publish"
+		}
+		if _, err = q.SetChapterPublicationStatus(ctx, dbgen.SetChapterPublicationStatusParams{ID: c.ID, BookID: b.ID, Status: status}); err != nil {
+			return err
+		}
+		if publish {
+			if err = q.PublishChapterSnapshot(ctx, c.ID); err != nil {
+				return err
+			}
+		}
+		if _, err = q.TouchAdminBook(ctx, b.ID); err != nil {
+			return err
+		}
+		return contentAudit(ctx, q, a, action, "chapter", postgres.UUIDString(c.ID), map[string]any{"slug": slug, "bookId": postgres.UUIDString(b.ID)})
 	})
 }

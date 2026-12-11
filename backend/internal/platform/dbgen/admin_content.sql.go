@@ -126,6 +126,42 @@ func (q *Queries) DeleteAdminChapter(ctx context.Context, arg DeleteAdminChapter
 	return err
 }
 
+const getAdminBook = `-- name: GetAdminBook :one
+SELECT b.id, b.slug, b.title, b.subtitle, b.eyebrow, b.cover_color, b.cover_text_color, b.cover_image_url, b.spine_width, b.height, b.tilt, b.position, b.status, b.created_at, b.updated_at,p.published_at,(p.book_id IS NULL OR ROW(b.slug,b.title,b.subtitle,b.eyebrow,b.cover_color,b.cover_text_color,b.cover_image_url,b.spine_width,b.height,b.tilt) IS DISTINCT FROM ROW(p.slug,p.title,p.subtitle,p.eyebrow,p.cover_color,p.cover_text_color,p.cover_image_url,p.spine_width,p.height,p.tilt)) AS has_unpublished_changes
+FROM books b LEFT JOIN book_publications p ON p.book_id=b.id WHERE b.slug=$1
+`
+
+type GetAdminBookRow struct {
+	Book                  Book
+	PublishedAt           pgtype.Timestamptz
+	HasUnpublishedChanges *bool
+}
+
+func (q *Queries) GetAdminBook(ctx context.Context, slug string) (GetAdminBookRow, error) {
+	row := q.db.QueryRow(ctx, getAdminBook, slug)
+	var i GetAdminBookRow
+	err := row.Scan(
+		&i.Book.ID,
+		&i.Book.Slug,
+		&i.Book.Title,
+		&i.Book.Subtitle,
+		&i.Book.Eyebrow,
+		&i.Book.CoverColor,
+		&i.Book.CoverTextColor,
+		&i.Book.CoverImageUrl,
+		&i.Book.SpineWidth,
+		&i.Book.Height,
+		&i.Book.Tilt,
+		&i.Book.Position,
+		&i.Book.Status,
+		&i.Book.CreatedAt,
+		&i.Book.UpdatedAt,
+		&i.PublishedAt,
+		&i.HasUnpublishedChanges,
+	)
+	return i, err
+}
+
 const getAdminBookForUpdate = `-- name: GetAdminBookForUpdate :one
 SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at FROM books WHERE slug=$1 FOR UPDATE
 `
@@ -149,6 +185,43 @@ func (q *Queries) GetAdminBookForUpdate(ctx context.Context, slug string) (Book,
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getAdminChapter = `-- name: GetAdminChapter :one
+SELECT c.id, c.book_id, c.slug, c.title, c.level, c.tags, c.body_md, c.position, c.status, c.created_at, c.updated_at,p.published_at,(p.chapter_id IS NULL OR ROW(c.slug,c.title,c.level,c.tags,c.body_md) IS DISTINCT FROM ROW(p.slug,p.title,p.level,p.tags,p.body_md)) AS has_unpublished_changes
+FROM chapters c LEFT JOIN chapter_publications p ON p.chapter_id=c.id WHERE c.book_id=$1 AND c.slug=$2
+`
+
+type GetAdminChapterParams struct {
+	BookID pgtype.UUID
+	Slug   string
+}
+
+type GetAdminChapterRow struct {
+	Chapter               Chapter
+	PublishedAt           pgtype.Timestamptz
+	HasUnpublishedChanges *bool
+}
+
+func (q *Queries) GetAdminChapter(ctx context.Context, arg GetAdminChapterParams) (GetAdminChapterRow, error) {
+	row := q.db.QueryRow(ctx, getAdminChapter, arg.BookID, arg.Slug)
+	var i GetAdminChapterRow
+	err := row.Scan(
+		&i.Chapter.ID,
+		&i.Chapter.BookID,
+		&i.Chapter.Slug,
+		&i.Chapter.Title,
+		&i.Chapter.Level,
+		&i.Chapter.Tags,
+		&i.Chapter.BodyMd,
+		&i.Chapter.Position,
+		&i.Chapter.Status,
+		&i.Chapter.CreatedAt,
+		&i.Chapter.UpdatedAt,
+		&i.PublishedAt,
+		&i.HasUnpublishedChanges,
 	)
 	return i, err
 }
@@ -182,31 +255,19 @@ func (q *Queries) GetAdminChapterForUpdate(ctx context.Context, arg GetAdminChap
 }
 
 const listAdminBookSummaries = `-- name: ListAdminBookSummaries :many
-SELECT b.id, b.slug, b.title, b.subtitle, b.eyebrow, b.cover_color, b.cover_text_color, b.cover_image_url, b.spine_width, b.height, b.tilt, b.position, b.status, b.created_at, b.updated_at, count(c.id)::integer AS chapter_count,
+SELECT b.id, b.slug, b.title, b.subtitle, b.eyebrow, b.cover_color, b.cover_text_color, b.cover_image_url, b.spine_width, b.height, b.tilt, b.position, b.status, b.created_at, b.updated_at, p.published_at, (p.book_id IS NULL OR ROW(b.slug,b.title,b.subtitle,b.eyebrow,b.cover_color,b.cover_text_color,b.cover_image_url,b.spine_width,b.height,b.tilt) IS DISTINCT FROM ROW(p.slug,p.title,p.subtitle,p.eyebrow,p.cover_color,p.cover_text_color,p.cover_image_url,p.spine_width,p.height,p.tilt)) AS has_unpublished_changes, count(c.id)::integer AS chapter_count,
 count(c.id) FILTER (WHERE length(btrim(c.body_md, E' \t\r\n'))>0)::integer AS written_count
-FROM books b LEFT JOIN chapters c ON c.book_id=b.id
+FROM books b LEFT JOIN chapters c ON c.book_id=b.id LEFT JOIN book_publications p ON p.book_id=b.id
 WHERE strpos(lower(b.title || ' ' || b.slug),lower($1::text))>0
-GROUP BY b.id ORDER BY b.position
+GROUP BY b.id,p.book_id ORDER BY b.position
 `
 
 type ListAdminBookSummariesRow struct {
-	ID             pgtype.UUID
-	Slug           string
-	Title          string
-	Subtitle       *string
-	Eyebrow        *string
-	CoverColor     string
-	CoverTextColor string
-	CoverImageUrl  *string
-	SpineWidth     int16
-	Height         int16
-	Tilt           float32
-	Position       int32
-	Status         string
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	ChapterCount   int32
-	WrittenCount   int32
+	Book                  Book
+	PublishedAt           pgtype.Timestamptz
+	HasUnpublishedChanges *bool
+	ChapterCount          int32
+	WrittenCount          int32
 }
 
 func (q *Queries) ListAdminBookSummaries(ctx context.Context, search string) ([]ListAdminBookSummariesRow, error) {
@@ -219,21 +280,23 @@ func (q *Queries) ListAdminBookSummaries(ctx context.Context, search string) ([]
 	for rows.Next() {
 		var i ListAdminBookSummariesRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.Slug,
-			&i.Title,
-			&i.Subtitle,
-			&i.Eyebrow,
-			&i.CoverColor,
-			&i.CoverTextColor,
-			&i.CoverImageUrl,
-			&i.SpineWidth,
-			&i.Height,
-			&i.Tilt,
-			&i.Position,
-			&i.Status,
-			&i.CreatedAt,
-			&i.UpdatedAt,
+			&i.Book.ID,
+			&i.Book.Slug,
+			&i.Book.Title,
+			&i.Book.Subtitle,
+			&i.Book.Eyebrow,
+			&i.Book.CoverColor,
+			&i.Book.CoverTextColor,
+			&i.Book.CoverImageUrl,
+			&i.Book.SpineWidth,
+			&i.Book.Height,
+			&i.Book.Tilt,
+			&i.Book.Position,
+			&i.Book.Status,
+			&i.Book.CreatedAt,
+			&i.Book.UpdatedAt,
+			&i.PublishedAt,
+			&i.HasUnpublishedChanges,
 			&i.ChapterCount,
 			&i.WrittenCount,
 		); err != nil {
@@ -288,22 +351,25 @@ func (q *Queries) ListAdminBooksForUpdate(ctx context.Context) ([]Book, error) {
 }
 
 const listAdminChapterSummaries = `-- name: ListAdminChapterSummaries :many
-SELECT id,book_id,slug,title,level,tags,position,status,updated_at,
-length(btrim(body_md,E' \t\r\n'))>0 AS written
-FROM chapters WHERE book_id=$1 ORDER BY position
+SELECT c.id,c.book_id,c.slug,c.title,c.level,c.tags,c.position,c.status,c.updated_at,p.published_at,
+(p.chapter_id IS NULL OR ROW(c.slug,c.title,c.level,c.tags,c.body_md) IS DISTINCT FROM ROW(p.slug,p.title,p.level,p.tags,p.body_md)) AS has_unpublished_changes,
+length(btrim(c.body_md,E' \t\r\n'))>0 AS written
+FROM chapters c LEFT JOIN chapter_publications p ON p.chapter_id=c.id WHERE c.book_id=$1 ORDER BY c.position
 `
 
 type ListAdminChapterSummariesRow struct {
-	ID        pgtype.UUID
-	BookID    pgtype.UUID
-	Slug      string
-	Title     string
-	Level     *string
-	Tags      []string
-	Position  int32
-	Status    string
-	UpdatedAt pgtype.Timestamptz
-	Written   bool
+	ID                    pgtype.UUID
+	BookID                pgtype.UUID
+	Slug                  string
+	Title                 string
+	Level                 *string
+	Tags                  []string
+	Position              int32
+	Status                string
+	UpdatedAt             pgtype.Timestamptz
+	PublishedAt           pgtype.Timestamptz
+	HasUnpublishedChanges *bool
+	Written               bool
 }
 
 func (q *Queries) ListAdminChapterSummaries(ctx context.Context, bookID pgtype.UUID) ([]ListAdminChapterSummariesRow, error) {
@@ -325,6 +391,8 @@ func (q *Queries) ListAdminChapterSummaries(ctx context.Context, bookID pgtype.U
 			&i.Position,
 			&i.Status,
 			&i.UpdatedAt,
+			&i.PublishedAt,
+			&i.HasUnpublishedChanges,
 			&i.Written,
 		); err != nil {
 			return nil, err
@@ -373,6 +441,26 @@ func (q *Queries) ListAdminChaptersForUpdate(ctx context.Context, bookID pgtype.
 	return items, nil
 }
 
+const publishBookSnapshot = `-- name: PublishBookSnapshot :exec
+INSERT INTO book_publications(book_id,slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt) SELECT id,slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt FROM books WHERE id=$1
+ON CONFLICT (book_id) DO UPDATE SET slug=EXCLUDED.slug,title=EXCLUDED.title,subtitle=EXCLUDED.subtitle,eyebrow=EXCLUDED.eyebrow,cover_color=EXCLUDED.cover_color,cover_text_color=EXCLUDED.cover_text_color,cover_image_url=EXCLUDED.cover_image_url,spine_width=EXCLUDED.spine_width,height=EXCLUDED.height,tilt=EXCLUDED.tilt,published_at=clock_timestamp()
+`
+
+func (q *Queries) PublishBookSnapshot(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, publishBookSnapshot, id)
+	return err
+}
+
+const publishChapterSnapshot = `-- name: PublishChapterSnapshot :exec
+INSERT INTO chapter_publications(chapter_id,slug,title,level,tags,body_md) SELECT id,slug,title,level,tags,body_md FROM chapters WHERE id=$1
+ON CONFLICT (chapter_id) DO UPDATE SET slug=EXCLUDED.slug,title=EXCLUDED.title,level=EXCLUDED.level,tags=EXCLUDED.tags,body_md=EXCLUDED.body_md,published_at=clock_timestamp()
+`
+
+func (q *Queries) PublishChapterSnapshot(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, publishChapterSnapshot, id)
+	return err
+}
+
 const reorderAdminBook = `-- name: ReorderAdminBook :exec
 UPDATE books SET position=$2 WHERE id=$1 AND position<>$2
 `
@@ -400,6 +488,67 @@ type ReorderAdminChapterParams struct {
 func (q *Queries) ReorderAdminChapter(ctx context.Context, arg ReorderAdminChapterParams) error {
 	_, err := q.db.Exec(ctx, reorderAdminChapter, arg.ID, arg.BookID, arg.Position)
 	return err
+}
+
+const setBookPublicationStatus = `-- name: SetBookPublicationStatus :one
+UPDATE books SET status=$2 WHERE id=$1 RETURNING id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at
+`
+
+type SetBookPublicationStatusParams struct {
+	ID     pgtype.UUID
+	Status string
+}
+
+func (q *Queries) SetBookPublicationStatus(ctx context.Context, arg SetBookPublicationStatusParams) (Book, error) {
+	row := q.db.QueryRow(ctx, setBookPublicationStatus, arg.ID, arg.Status)
+	var i Book
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Title,
+		&i.Subtitle,
+		&i.Eyebrow,
+		&i.CoverColor,
+		&i.CoverTextColor,
+		&i.CoverImageUrl,
+		&i.SpineWidth,
+		&i.Height,
+		&i.Tilt,
+		&i.Position,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const setChapterPublicationStatus = `-- name: SetChapterPublicationStatus :one
+UPDATE chapters SET status=$3 WHERE id=$1 AND book_id=$2 RETURNING id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at
+`
+
+type SetChapterPublicationStatusParams struct {
+	ID     pgtype.UUID
+	BookID pgtype.UUID
+	Status string
+}
+
+func (q *Queries) SetChapterPublicationStatus(ctx context.Context, arg SetChapterPublicationStatusParams) (Chapter, error) {
+	row := q.db.QueryRow(ctx, setChapterPublicationStatus, arg.ID, arg.BookID, arg.Status)
+	var i Chapter
+	err := row.Scan(
+		&i.ID,
+		&i.BookID,
+		&i.Slug,
+		&i.Title,
+		&i.Level,
+		&i.Tags,
+		&i.BodyMd,
+		&i.Position,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const touchAdminBook = `-- name: TouchAdminBook :one
@@ -430,26 +579,37 @@ func (q *Queries) TouchAdminBook(ctx context.Context, id pgtype.UUID) (Book, err
 }
 
 const updateAdminBook = `-- name: UpdateAdminBook :one
-UPDATE books SET slug=$2,title=$3,subtitle=$4,eyebrow=$5,status=$6 WHERE id=$1 RETURNING id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at
+UPDATE books SET slug=$1,title=$2,subtitle=$3,eyebrow=$4,
+cover_color=$5,cover_text_color=$6,cover_image_url=$7,spine_width=$8,height=$9,tilt=$10 WHERE id=$11 RETURNING id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at
 `
 
 type UpdateAdminBookParams struct {
-	ID       pgtype.UUID
-	Slug     string
-	Title    string
-	Subtitle *string
-	Eyebrow  *string
-	Status   string
+	Slug           string
+	Title          string
+	Subtitle       *string
+	Eyebrow        *string
+	CoverColor     string
+	CoverTextColor string
+	CoverImageUrl  *string
+	SpineWidth     int16
+	Height         int16
+	Tilt           float32
+	ID             pgtype.UUID
 }
 
 func (q *Queries) UpdateAdminBook(ctx context.Context, arg UpdateAdminBookParams) (Book, error) {
 	row := q.db.QueryRow(ctx, updateAdminBook,
-		arg.ID,
 		arg.Slug,
 		arg.Title,
 		arg.Subtitle,
 		arg.Eyebrow,
-		arg.Status,
+		arg.CoverColor,
+		arg.CoverTextColor,
+		arg.CoverImageUrl,
+		arg.SpineWidth,
+		arg.Height,
+		arg.Tilt,
+		arg.ID,
 	)
 	var i Book
 	err := row.Scan(
@@ -473,7 +633,7 @@ func (q *Queries) UpdateAdminBook(ctx context.Context, arg UpdateAdminBookParams
 }
 
 const updateAdminChapter = `-- name: UpdateAdminChapter :one
-UPDATE chapters SET slug=$3,title=$4,level=$5,tags=$6::text[],body_md=$7,status=$8
+UPDATE chapters SET slug=$3,title=$4,level=$5,tags=$6::text[],body_md=$7
 WHERE id=$1 AND book_id=$2 RETURNING id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at
 `
 
@@ -485,7 +645,6 @@ type UpdateAdminChapterParams struct {
 	Level  *string
 	Tags   []string
 	BodyMd string
-	Status string
 }
 
 func (q *Queries) UpdateAdminChapter(ctx context.Context, arg UpdateAdminChapterParams) (Chapter, error) {
@@ -497,7 +656,6 @@ func (q *Queries) UpdateAdminChapter(ctx context.Context, arg UpdateAdminChapter
 		arg.Level,
 		arg.Tags,
 		arg.BodyMd,
-		arg.Status,
 	)
 	var i Chapter
 	err := row.Scan(

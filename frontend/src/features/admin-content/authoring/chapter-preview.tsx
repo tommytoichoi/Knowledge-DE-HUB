@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { Dialog } from 'radix-ui'
 import { Expand, X } from 'lucide-react'
+import type { VisiblePageSource } from '@/reader/types'
 import { PagedReader } from '@/reader/paged-reader'
 import { ChapterFlow } from '@/reader/chapter-content'
 import { FONT_STACK } from '@/reader/reading-settings'
@@ -28,10 +29,12 @@ export function ChapterPreview({
   book,
   note,
   index,
+  onVisibleSourceChange,
 }: {
   book: AdminBookDetail
   note: Note
   index: number
+  onVisibleSourceChange: (selection: VisiblePageSource | null) => void
 }) {
   const preview = usePreviewNote(note),
     [mode, setMode] = useState<'pages' | 'scroll'>('pages'),
@@ -45,6 +48,7 @@ export function ChapterPreview({
       mode={mode}
       spread={spread}
       full={full}
+      onVisibleSourceChange={onVisibleSourceChange}
     />
   )
   const toolbar = (
@@ -129,6 +133,7 @@ function PreviewSurface({
   mode,
   spread,
   full,
+  onVisibleSourceChange,
 }: {
   book: AdminBookDetail
   note: Note
@@ -136,6 +141,7 @@ function PreviewSurface({
   mode: 'pages' | 'scroll'
   spread: boolean
   full: boolean
+  onVisibleSourceChange: (selection: VisiblePageSource | null) => void
 }) {
   const container = useRef<HTMLDivElement>(null),
     [width, setWidth] = useState(500),
@@ -149,6 +155,9 @@ function PreviewSurface({
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
+  useEffect(() => {
+    if (mode === 'scroll') onVisibleSourceChange(null)
+  }, [mode, onVisibleSourceChange])
   const readerBook = useMemo<ReaderBook>(
     () => ({
       ...toShelfBook(book),
@@ -168,7 +177,7 @@ function PreviewSurface({
   return (
     <div
       ref={container}
-      className={`reader min-w-0 overflow-auto ${full ? 'min-h-0 flex-1' : 'max-h-[720px]'}`}
+      className={`reader reader-preview min-w-0 overflow-auto ${full ? 'min-h-0 flex-1' : 'max-h-[720px]'}`}
       style={vars}
     >
       {mode === 'pages' ? (
@@ -188,6 +197,7 @@ function PreviewSurface({
             <PagedReader
               book={readerBook}
               notes={notes}
+              onVisibleSourceChange={onVisibleSourceChange}
               chapter={note.slug}
               chapterOffset={index}
               keyboardEnabled={full}

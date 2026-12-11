@@ -25,12 +25,12 @@ func (r *ContentRepositoryImpl) CreateBook(ctx context.Context, params repositor
 	row, err := r.queries.CreateBook(ctx, dbgen.CreateBookParams{
 		Slug: params.Slug, Title: params.Title, Position: params.Position, Status: string(params.Status),
 	})
-	return bookEntity(row), postgres.WrapError("create book", err)
+	return bookEntity(dbgen.Book(row)), postgres.WrapError("create book", err)
 }
 
 func (r *ContentRepositoryImpl) GetBookBySlug(ctx context.Context, slug string) (entity.Book, error) {
 	row, err := r.queries.GetBookBySlug(ctx, slug)
-	return bookEntity(row), postgres.WrapError("get book by slug", err)
+	return bookEntity(dbgen.Book(row)), postgres.WrapError("get book by slug", err)
 }
 
 func (r *ContentRepositoryImpl) ListPublishedBooks(ctx context.Context) ([]entity.Book, error) {
@@ -40,14 +40,14 @@ func (r *ContentRepositoryImpl) ListPublishedBooks(ctx context.Context) ([]entit
 	}
 	books := make([]entity.Book, 0, len(rows))
 	for _, row := range rows {
-		books = append(books, bookEntity(row))
+		books = append(books, bookEntity(dbgen.Book(row)))
 	}
 	return books, nil
 }
 
 func (r *ContentRepositoryImpl) GetPublishedBookBySlug(ctx context.Context, slug string) (entity.Book, error) {
 	row, err := r.queries.GetPublishedBookBySlug(ctx, slug)
-	return bookEntity(row), postgres.WrapError("get published book by slug", err)
+	return bookEntity(dbgen.Book(row)), postgres.WrapError("get published book by slug", err)
 }
 
 func (r *ContentRepositoryImpl) CreateChapter(ctx context.Context, params repository.CreateChapterParams) (entity.Chapter, error) {
@@ -64,7 +64,7 @@ func (r *ContentRepositoryImpl) CreateChapter(ctx context.Context, params reposi
 		BookID: id, Slug: params.Slug, Title: params.Title, Level: level, Tags: params.Tags,
 		BodyMd: params.BodyMD, Position: params.Position, Status: string(params.Status),
 	})
-	return chapterEntity(row), postgres.WrapError("create chapter", err)
+	return chapterEntity(dbgen.Chapter(row)), postgres.WrapError("create chapter", err)
 }
 
 func (r *ContentRepositoryImpl) GetChapterBySlug(ctx context.Context, params repository.ChapterLookup) (entity.Chapter, error) {
@@ -73,7 +73,7 @@ func (r *ContentRepositoryImpl) GetChapterBySlug(ctx context.Context, params rep
 		return entity.Chapter{}, postgres.WrapError("parse book id", err)
 	}
 	row, err := r.queries.GetChapterBySlug(ctx, dbgen.GetChapterBySlugParams{BookID: id, Slug: params.Slug})
-	return chapterEntity(row), postgres.WrapError("get chapter by slug", err)
+	return chapterEntity(dbgen.Chapter(row)), postgres.WrapError("get chapter by slug", err)
 }
 
 func (r *ContentRepositoryImpl) ListPublishedChapters(ctx context.Context, bookID string) ([]entity.Chapter, error) {
@@ -87,7 +87,7 @@ func (r *ContentRepositoryImpl) ListPublishedChapters(ctx context.Context, bookI
 	}
 	chapters := make([]entity.Chapter, 0, len(rows))
 	for _, row := range rows {
-		chapters = append(chapters, chapterEntity(row))
+		chapters = append(chapters, chapterEntity(dbgen.Chapter(row)))
 	}
 	return chapters, nil
 }
@@ -98,5 +98,5 @@ func (r *ContentRepositoryImpl) GetPublishedChapterBySlug(ctx context.Context, p
 		return entity.Chapter{}, postgres.WrapError("parse book id", err)
 	}
 	row, err := r.queries.GetPublishedChapterBySlug(ctx, dbgen.GetPublishedChapterBySlugParams{BookID: id, Slug: params.Slug})
-	return chapterEntity(row), postgres.WrapError("get published chapter by slug", err)
+	return chapterEntity(dbgen.Chapter(row)), postgres.WrapError("get published chapter by slug", err)
 }

@@ -166,7 +166,7 @@ func (r *ImportRepositoryImpl) ImportCatalog(ctx context.Context, catalog entity
 				if err != nil {
 					return postgres.WrapError("save imported book", err)
 				}
-				b = bookEntity(row)
+				b = bookEntity(dbgen.Book(row))
 			}
 			for _, c := range item.chapters {
 				id, err := postgres.UUID(b.ID)

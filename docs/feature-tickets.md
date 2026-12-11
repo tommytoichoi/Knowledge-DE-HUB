@@ -20,9 +20,9 @@
 
 **F1 · Admins publish books** (needs backend M1 + M2)
 - [ ] CNT-01 Books & chapters admin API — core CRUD done; access fields remain with ACC/PLN
-- [x] CNT-02 Admin content screens — basic management; cover designer/editor remain CNT-03/CNT-04
-- [ ] CNT-03 Cover designer + image upload
-- [ ] CNT-04 Chapter editor
+- [x] CNT-02 Admin content screens — Book & cover / Write chapters, live previews and explicit save/publish
+- [ ] CNT-03 Cover designer + image upload — live cover/colours/shape/image URL done; upload pending
+- [ ] CNT-04 Chapter editor — CodeMirror/live reader preview/manual draft+publish done; autosave/images/access pending
 - [ ] CNT-05 Chapter revisions (history & restore)
 
 **F2 · Reader v2** (RDR-01, 02, 05 can start **now**, frontend only)
@@ -67,7 +67,24 @@ Area: **BE** = Go API · **FE** = React · **BE+FE** = both.
 
 ---
 
-## Latest delivery — Admin content core (2026-12-07)
+## Latest delivery — Authoring and publication separation (2026-12-09)
+
+Approved behavior: typing previews locally; Save draft persists only the author copy;
+Publish releases that saved version. Existing learner content remains visible while
+an author edits or saves its replacement. [ADR-0005](adr/0005-drafts-and-publications.md).
+
+| Area | Done | Remaining |
+|---|---|---|
+| Publication model | Separate book/chapter snapshots and read views; migration preserves existing releases; versioned/audited publish and unpublish endpoints | Revision history/diff/restore (CNT-05) |
+| CNT-03 | Shared shelf/preview cover, live title/colours/shape/tilt/image URL, contrast feedback | MinIO upload/type/size validation; keep full ticket unchecked |
+| CNT-04 | CodeMirror toolbar, real reader pagination/scroll preview, fullscreen/mobile views, manual draft save + independent publication, word/read-time count | Autosave, image insertion/upload, drag sorting, access controls; keep full ticket unchecked |
+
+Main checks passed against disposable PostgreSQL and real browser accounts: draft
+privacy through save/reload, independent publication, live preview without network
+writes/focus loss, 409 draft retention and mobile/expanded preview. FE lint/build,
+client tests and Go race/build/vet passed locally; remote CI not run.
+
+## Previous delivery — Admin content core (2026-12-07)
 
 Agreed scope: CNT-01 + CNT-02 basic management, without enabling preview/member/plan
 controls before access enforcement exists. [Admin content workflow](admin-content-flow.md).
@@ -107,6 +124,7 @@ remain pending ACC/PLN; the API rejects them rather than offering unenforced pla
 **Done when** an admin can create a book, add chapters and publish it without touching the database.
 
 ### CNT-03 · Cover designer + image upload · M · BE+FE
+**2026-12-09:** live cover editor completed for current fields and image URLs; storage upload remains pending.
 - Fields: cover colour, text colour, eyebrow, subtitle, spine width, height, tilt, optional cover image.
 - **Live preview** using the real 3D book component from the shelf (what you see = what users see).
 - Upload: images go to object storage — **MinIO** in `docker-compose.yml` (S3-compatible, so the same
@@ -117,6 +135,8 @@ remain pending ACC/PLN; the API rejects them rather than offering unenforced pla
 **Learn (Go)** multipart uploads, `io.LimitReader`, the S3 SDK (`aws-sdk-go-v2` or `minio-go`).
 
 ### CNT-04 · Chapter editor · L · FE (+BE autosave)
+**2026-12-09:** CodeMirror/manual draft save/independent publish and shared reader preview completed.
+Autosave remains deferred; it must only save the draft, never the learner publication.
 - Markdown editor (**CodeMirror 6**) with a live preview rendered by the reader's own `Markdown` component.
 - Toolbar: headings, bold, code block, table, link, image (uses CNT-03 upload).
 - Autosave a draft every few seconds (`PATCH`), "Publish" button, word count, reading-time estimate.

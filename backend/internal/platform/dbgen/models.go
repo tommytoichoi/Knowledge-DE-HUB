@@ -40,6 +40,38 @@ type Chapter struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
+type PublishedBook struct {
+	ID             pgtype.UUID
+	Slug           string
+	Title          string
+	Subtitle       *string
+	Eyebrow        *string
+	CoverColor     string
+	CoverTextColor string
+	CoverImageUrl  *string
+	SpineWidth     int16
+	Height         int16
+	Tilt           float32
+	Position       int32
+	Status         string
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+}
+
+type PublishedChapter struct {
+	ID        pgtype.UUID
+	BookID    pgtype.UUID
+	Slug      string
+	Title     string
+	Level     *string
+	Tags      []string
+	BodyMd    string
+	Position  int32
+	Status    string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
 type User struct {
 	ID           pgtype.UUID
 	Email        string

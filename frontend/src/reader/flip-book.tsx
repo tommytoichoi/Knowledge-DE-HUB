@@ -327,9 +327,10 @@ export function FlipBook({ ref, pageCount, geometry, view, onSettle, renderFace,
   const zoneAt = (clientX: number, touch: boolean): 'l' | 'r' | null => {
     const rect = bookRef.current?.getBoundingClientRect()
     if (!rect) return null
-    const x = clientX - rect.left
+    const scale = rect.width / (spread ? pageW * 2 : pageW)
+    const x = (clientX - rect.left) / scale
     if (touch) return x > (spread ? spineX : pageW / 2) ? 'r' : 'l'
-    if (x > rect.width - edge) return 'r'
+    if (x > (spread ? pageW * 2 : pageW) - edge) return 'r'
     if (x < edge) return 'l'
     return null
   }
@@ -377,15 +378,18 @@ export function FlipBook({ ref, pageCount, geometry, view, onSettle, renderFace,
 
   const progressFromPointer = (x: number, g: NonNullable<typeof gesture.current>) => {
     const rect = bookRef.current!.getBoundingClientRect()
-    const spine = rect.left + spineX
+    const scale = rect.width / (spread ? pageW * 2 : pageW)
+    const pointer = (x - rect.left) / scale
+    const start = (g.x0 - rect.left) / scale
+    const spine = spineX
     const f = manualFlight()
     if (spread && f?.manual) {
       // keep the grabbed point of the paper under the pointer (the curled edge follows the hand)
-      const grab = g.x0 - (spine + (g.side === 'r' ? pageW : -pageW))
-      return progressForEdge(x - spine - grab, pageW, f.segs, f.manual.dir)
+      const grab = start - (spine + (g.side === 'r' ? pageW : -pageW))
+      return progressForEdge(pointer - spine - grab, pageW, f.segs, f.manual.dir)
     }
-    if (g.side === 'r') return clamp((g.x0 - x) / Math.max(40, g.x0 - spine + pageW), 0, 1)
-    return 1 - clamp((x - g.x0) / Math.max(40, spine + pageW - g.x0), 0, 1)
+    if (g.side === 'r') return clamp((start - pointer) / Math.max(40, start - spine + pageW), 0, 1)
+    return 1 - clamp((pointer - start) / Math.max(40, spine + pageW - start), 0, 1)
   }
 
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {

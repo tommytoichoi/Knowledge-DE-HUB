@@ -1,7 +1,8 @@
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import CodeMirror, { EditorView } from '@uiw/react-codemirror'
 import { markdown } from '@codemirror/lang-markdown'
 import { Bold, Code, Heading2, Italic, List, Table } from 'lucide-react'
+import { pageHighlightField, setPageHighlight, type PageHighlight } from './editor-page-highlight'
 import { action } from '../components'
 const tools = [
   { label: 'Heading', Icon: Heading2, before: '## ', after: '' },
@@ -22,17 +23,20 @@ export function MarkdownEditor({
   disabled,
   error,
   id,
+  pageHighlight,
 }: {
   value: string
   onChange: (value: string) => void
   disabled: boolean
   error?: string
   id: string
+  pageHighlight: PageHighlight | null
 }) {
   const view = useRef<EditorView | null>(null)
   const extensions = useMemo(
     () => [
       markdown(),
+      pageHighlightField,
       EditorView.lineWrapping,
       EditorView.contentAttributes.of({
         'aria-label': 'Chapter content (Markdown)',
@@ -66,6 +70,11 @@ export function MarkdownEditor({
         '.cm-activeLine': {
           backgroundColor: 'color-mix(in srgb,var(--muted) 45%,transparent)',
         },
+        '.cm-preview-page-text': {
+          backgroundColor: 'color-mix(in srgb, var(--primary) 23%, transparent)',
+          boxShadow: '0 1px 0 color-mix(in srgb, var(--primary) 65%, transparent)',
+          borderRadius: '2px',
+        },
         '.cm-activeLineGutter': { backgroundColor: 'transparent' },
         '.cm-tooltip': {
           backgroundColor: 'var(--card)',
@@ -76,6 +85,22 @@ export function MarkdownEditor({
     ],
     [id, error],
   )
+  const previousPage = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    const editor = view.current
+    if (!editor) return
+    const first = pageHighlight?.ranges[0]
+    const changedPage = pageHighlight?.label !== previousPage.current
+    if (pageHighlight) previousPage.current = pageHighlight.label
+    editor.dispatch({
+      effects: [
+        setPageHighlight.of(pageHighlight?.ranges ?? []),
+        ...(changedPage && first && !editor.hasFocus
+          ? [EditorView.scrollIntoView(Math.min(first.from, editor.state.doc.length), { y: 'start', yMargin: 30 })]
+          : []),
+      ],
+    })
+  }, [pageHighlight])
   function insert(before: string, after: string) {
     const editor = view.current
     if (!editor) return
@@ -115,7 +140,12 @@ export function MarkdownEditor({
           </button>
         ))}
       </div>
+      <p role="status" className="border-b px-4 py-2 text-xs text-muted-foreground">
+        {pageHighlight ? `${pageHighlight.label} · highlighted below` : 'Turn a preview page to locate its Markdown'}
+      </p>
       <CodeMirror
+        height="min(65dvh, 640px)"
+        minHeight="360px"
         value={value}
         extensions={extensions}
         theme="none"
@@ -129,6 +159,7 @@ export function MarkdownEditor({
         }}
         onCreateEditor={(editor) => {
           view.current = editor
+          editor.dispatch({ effects: setPageHighlight.of(pageHighlight?.ranges ?? []) })
         }}
         onChange={onChange}
       />

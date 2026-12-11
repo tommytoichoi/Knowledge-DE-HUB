@@ -223,3 +223,16 @@ Catalog seed ở `content/books.yaml` tại repo root. Xem [content-flow.md](con
 để biết quy tắc bảo vệ DB edit và đường đi dữ liệu tới FE.
 
 Admin core đã có service/repository contract + impl riêng trong module content; xem [admin-content-flow.md](admin-content-flow.md).
+
+## Author drafts and publications (2026-12-09)
+
+Book/Chapter entities now expose PublishedAt/HasUnpublishedChanges for admin DTOs.
+Canonical tables hold editable drafts; publication tables and read views hold the
+learner version. SQL remains under queries/; no DB drivers entered controllers or
+services. Explicit publication commands use existing repository transaction/audit/
+version locks. See [ADR-0005](adr/0005-drafts-and-publications.md).
+
+FE authoring components live in features/admin-content/authoring/. The shelf and
+author preview share components/ui/book-cover; preview pages reuse reader/PagedReader
+and ChapterFlow. CodeMirror loads with the admin detail route, separately from the
+learner bundle.

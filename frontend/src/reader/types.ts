@@ -18,6 +18,17 @@ export interface ContentAnchor {
   offset: number
 }
 
+/** Half-open offsets into the Markdown source, using UTF-16 like CodeMirror. */
+export interface SourceRange { from: number; to: number }
+export interface VisiblePageSource {
+  chapter: string
+  body: string
+  pages: number[]
+  pageCount: number
+  ranges: SourceRange[]
+  includesTitle: boolean
+}
+
 /** One positioned block copy shown on a page (absolutely placed inside the chapter flow). */
 export interface PageBlock {
   id: string
@@ -28,6 +39,8 @@ export interface PageBlock {
 export type Page =
   | {
       kind: 'flow'
+      sourceRanges?: SourceRange[]
+      sourceBody?: string
       chapter: string
       chapterIndex: number
       /** Visible slice of the chapter flow, in px of the measured layout. */

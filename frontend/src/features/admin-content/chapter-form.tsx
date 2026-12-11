@@ -1,10 +1,12 @@
-import { useId, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useId, useMemo, useState, type FormEvent } from 'react'
 import { adminContent, fieldsFor } from './api'
 import { useContentMutation } from './queries'
 import { action, control, DeleteDialog, ErrorNotice, Field } from './components'
 import { PublicationControls } from './authoring/publication-controls'
 import { MarkdownEditor } from './authoring/markdown-editor'
 import { ChapterPreview } from './authoring/chapter-preview'
+import { mergeSourceRanges } from '@/reader/source-ranges'
+import type { VisiblePageSource } from '@/reader/types'
 import type { Note } from '@/features/content/types'
 import type { AdminBookDetail, AdminChapter, ChapterInput } from './types'
 const draftOf = (chapter?: AdminChapter) => ({
@@ -12,7 +14,7 @@ const draftOf = (chapter?: AdminChapter) => ({
   title: chapter?.title ?? '',
   level: chapter?.level ?? '',
   tags: chapter?.tags.join(', ') ?? '',
-  bodyMd: chapter?.bodyMd ?? '',
+  bodyMd: (chapter?.bodyMd ?? '').replace(/\r\n?/g, '\n'),
 })
 export function ChapterForm({
   book,
@@ -141,6 +143,9 @@ export function ChapterForm({
       /* keep confirmation */
     }
   }
+  const [visibleSource, setVisibleSource] = useState<VisiblePageSource | null>(null)
+  const onVisibleSourceChange = useCallback((value: VisiblePageSource | null) => setVisibleSource(value), [])
+  const bodyOffset = /^\s*# .*\n/.exec(draft.bodyMd)?.[0].length ?? 0
   const note = useMemo<Note>(
     () => ({
       slug: base?.slug ?? 'draft-preview',
@@ -154,10 +159,20 @@ export function ChapterForm({
         ),
       ],
       level: draft.level || undefined,
-      body: draft.bodyMd.replace(/^\s*# .*\n/, ''),
+      body: draft.bodyMd.slice(bodyOffset),
     }),
-    [base?.slug, draft.title, draft.tags, draft.level, draft.bodyMd],
+    [base?.slug, draft.title, draft.tags, draft.level, draft.bodyMd, bodyOffset],
   )
+  const pageHighlight = useMemo(() => {
+    if (!visibleSource || visibleSource.body !== note.body || visibleSource.chapter !== note.slug) return null
+    return {
+      ranges: mergeSourceRanges([
+        ...(visibleSource.includesTitle && bodyOffset ? [{ from: 0, to: bodyOffset }] : []),
+        ...visibleSource.ranges.map(r => ({ from: r.from + bodyOffset, to: r.to + bodyOffset })),
+      ]),
+      label: `Preview · ${visibleSource.pages.length > 1 ? 'pages' : 'page'} ${visibleSource.pages.join('–')} of ${visibleSource.pageCount}`,
+    }
+  }, [visibleSource, note.body, note.slug, bodyOffset])
   const ordinal = base
     ? Math.max(
         0,
@@ -321,6 +336,7 @@ export function ChapterForm({
                   onChange={(bodyMd) => edit({ bodyMd })}
                   disabled={busy}
                   error={fields.bodyMd}
+                  pageHighlight={pageHighlight}
                 />
                 {fields.bodyMd && (
                   <p
@@ -340,7 +356,7 @@ export function ChapterForm({
           <aside
             className={`min-w-0 xl:sticky xl:top-52 ${mobile === 'edit' ? 'hidden xl:block' : ''}`}
           >
-            <ChapterPreview book={book} note={note} index={ordinal} />
+            <ChapterPreview book={book} note={note} index={ordinal} onVisibleSourceChange={onVisibleSourceChange} />
             {book.status !== 'published' && (
               <p className="mt-3 text-xs text-muted-foreground">
                 This book is not published yet. Learners will see this chapter

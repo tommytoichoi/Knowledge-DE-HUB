@@ -6,6 +6,8 @@ import (
 )
 
 type AdminContentService interface {
+	SetBookPublication(context.Context, string, string, dto.ContentVersion, bool) (dto.AdminBookDetail, error)
+	SetChapterPublication(context.Context, string, string, string, dto.ContentVersion, bool) (dto.AdminChapter, error)
 	ListBooks(context.Context, string) ([]dto.AdminBook, error)
 	GetBook(context.Context, string) (dto.AdminBookDetail, error)
 	GetChapter(context.Context, string, string) (dto.AdminChapter, error)
