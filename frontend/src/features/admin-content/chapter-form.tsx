@@ -1,9 +1,12 @@
-import { useCallback, useId, useMemo, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { adminContent, fieldsFor } from './api'
 import { useContentMutation } from './queries'
 import { action, control, DeleteDialog, ErrorNotice, Field } from './components'
 import { PublicationControls } from './authoring/publication-controls'
 import { MarkdownEditor } from './authoring/markdown-editor'
+import { useDraftAutosave } from './authoring/use-draft-autosave'
+import { AutosaveStatus } from './authoring/autosave-status'
+import { ChapterHistory } from './authoring/chapter-history'
 import { ChapterPreview } from './authoring/chapter-preview'
 import { mergeSourceRanges } from '@/reader/source-ranges'
 import type { VisiblePageSource } from '@/reader/types'
@@ -34,7 +37,7 @@ export function ChapterForm({
   reloadBook: () => Promise<AdminBookDetail>
   onSaved: (
     chapter: AdminChapter,
-    operation?: 'draft' | 'publish' | 'unpublish',
+    operation?: 'draft' | 'publish' | 'unpublish' | 'restore',
   ) => void
   onDeleted: () => void
 }) {
@@ -43,6 +46,8 @@ export function ChapterForm({
     [draft, setDraft] = useState(() => draftOf(chapter)),
     [deleting, setDeleting] = useState(false),
     [loadError, setLoadError] = useState<Error | null>(null),
+    [historyOpen, setHistoryOpen] = useState(false),
+    [restoring, setRestoring] = useState(false),
     [mobile, setMobile] = useState<'edit' | 'preview'>('edit'),
     editorId = useId()
   const mutation = useContentMutation((value: typeof draft) => {
@@ -74,32 +79,55 @@ export function ChapterForm({
   const remove = useContentMutation(() =>
     adminContent.deleteChapter(book.slug, base!.slug, base!.updatedAt),
   )
-  const busy = mutation.isPending || publication.isPending || remove.isPending,
-    error = loadError ?? mutation.error ?? publication.error,
-    fields = fieldsFor(error)
+  const locked = publication.isPending || remove.isPending || restoring
+  const draftRef = useRef(draft)
+  // A reorder can change the chapter version while leaving every editable field intact.
+  useEffect(() => {
+    if (chapter && base && chapter.position !== base.position &&
+        JSON.stringify(draftOf(chapter)) === JSON.stringify(draftOf(base))) setBase(chapter)
+  }, [chapter, base])
   const edit = (patch: Partial<typeof draft>) => {
     const next = { ...draft, ...patch }
+    draftRef.current = next
     setDraft(next)
     onDirty(JSON.stringify(next) !== JSON.stringify(draftOf(base)))
   }
   const accept = (
     saved: AdminChapter,
-    operation?: 'draft' | 'publish' | 'unpublish',
+    operation?: 'draft' | 'publish' | 'unpublish' | 'restore',
   ) => {
     setBase(saved)
-    setDraft(draftOf(saved))
+    draftRef.current = draftOf(saved)
+    setDraft(draftRef.current)
     onDirty(false)
     onSaved(saved, operation)
   }
+  const autosave = useDraftAutosave({
+    value: draft,
+    dirty,
+    enabled: !!base && draft.slug === base.slug && !locked && !historyOpen && !!draft.title.trim(),
+    persist: (value: typeof draft) => mutation.mutateAsync(value),
+    accept: (saved, sent) => {
+      setBase(saved)
+      const latest = draftRef.current
+      if (latest === sent) {
+        draftRef.current = draftOf(saved)
+        setDraft(draftRef.current)
+      }
+      onDirty(JSON.stringify(draftRef.current) !== JSON.stringify(draftOf(saved)))
+      // A slug change is manual; ordinary autosaves must not trigger navigation/toasts.
+      if (!base || saved.slug !== base.slug) onSaved(saved, 'draft')
+    },
+  })
+  const inputLocked = locked || (autosave.saving && (!base || draft.slug !== base.slug))
+  const busy = locked || autosave.saving
+  const error = loadError ?? autosave.error ?? publication.error
+  const fields = fieldsFor(error)
   async function save(e: FormEvent) {
     e.preventDefault()
     setLoadError(null)
     publication.reset()
-    try {
-      accept(await mutation.mutateAsync(draft), 'draft')
-    } catch {
-      /* retain draft */
-    }
+    await autosave.saveNow()
   }
   async function release(publish: boolean) {
     if (!base) return
@@ -122,11 +150,13 @@ export function ChapterForm({
       if (base) {
         const latest = await adminContent.chapter(book.slug, base.slug)
         setBase(latest)
-        setDraft(draftOf(latest))
+        draftRef.current = draftOf(latest)
+        setDraft(draftRef.current)
       } else {
         onDirty(dirty)
       }
       mutation.reset()
+      autosave.reset()
       publication.reset()
       setLoadError(null)
     } catch (error) {
@@ -219,6 +249,10 @@ export function ChapterForm({
             </button>
           </div>
         </div>
+        <AutosaveStatus saving={autosave.saving} error={autosave.error} dirty={dirty}
+          enabled={!!base && draft.slug === base.slug && !!draft.title.trim()} savedAt={autosave.savedAt}
+          reason={!base ? 'Create the chapter draft to enable autosave.' : draft.slug !== base.slug ? 'Save URL changes manually.' : 'Add a chapter title to resume autosave.'} />
+        {base && <button type="button" className={action} disabled={busy} onClick={() => setHistoryOpen(true)}>Version history</button>}
         <ErrorNotice error={error} />
         <div
           role="group"
@@ -268,7 +302,7 @@ export function ChapterForm({
                     onChange={(e) => edit({ title: e.target.value })}
                     required
                     maxLength={160}
-                    disabled={busy}
+                    disabled={inputLocked}
                   />
                 )}
               </Field>
@@ -302,7 +336,7 @@ export function ChapterForm({
                         className={control}
                         value={draft.level}
                         onChange={(e) => edit({ level: e.target.value })}
-                        disabled={busy}
+                        disabled={inputLocked}
                         aria-describedby={description}
                       >
                         <option value="">Not specified</option>
@@ -319,7 +353,7 @@ export function ChapterForm({
                         className={control}
                         value={draft.tags}
                         onChange={(e) => edit({ tags: e.target.value })}
-                        disabled={busy}
+                        disabled={inputLocked}
                         aria-describedby={description}
                       />
                     )}
@@ -334,7 +368,7 @@ export function ChapterForm({
                   id={editorId}
                   value={draft.bodyMd}
                   onChange={(bodyMd) => edit({ bodyMd })}
-                  disabled={busy}
+                  disabled={inputLocked}
                   error={fields.bodyMd}
                   pageHighlight={pageHighlight}
                 />
@@ -366,6 +400,13 @@ export function ChapterForm({
           </aside>
         </div>
       </form>
+      {historyOpen && base && <ChapterHistory book={book.slug} chapter={base} draft={draft}
+        dirty={dirty} saving={autosave.saving} onClose={() => setHistoryOpen(false)}
+        onBusy={setRestoring} onRestored={saved => {
+          autosave.reset()
+          accept(saved, 'restore')
+          setHistoryOpen(false)
+        }} />}
       {deleting && base && (
         <DeleteDialog
           slug={base.slug}

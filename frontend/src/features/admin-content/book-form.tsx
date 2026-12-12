@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Dialog } from 'radix-ui'
 import { adminContent, fieldsFor } from './api'
 import { useContentMutation } from './queries'
 import { action, control, ErrorNotice, Field } from './components'
 import { primaryAction } from './components'
 import { useUnsavedChanges } from './hooks'
+import { useDraftAutosave } from './authoring/use-draft-autosave'
+import { AutosaveStatus } from './authoring/autosave-status'
 import { PublicationControls } from './authoring/publication-controls'
 import { BookCoverPreview } from '@/components/ui/book-cover'
 import type { AdminBookDetail, BookInput, BookDraftInput } from './types'
@@ -76,12 +78,12 @@ export function BookForm({
       ? adminContent.publishBook(base.slug, base.updatedAt)
       : adminContent.unpublishBook(base.slug, base.updatedAt),
   )
-  const error = loadError ?? mutation.error ?? publication.error,
-    fields = fieldsFor(error),
-    busy = mutation.isPending || publication.isPending,
-    dirty = JSON.stringify(draft) !== JSON.stringify(draftOf(base))
+  const locked = publication.isPending
+  const dirty = JSON.stringify(draft) !== JSON.stringify(draftOf(base))
+  const draftRef = useRef(draft)
   const edit = (patch: Partial<typeof draft>) => {
     const next = { ...draft, ...patch }
+    draftRef.current = next
     setDraft(next)
     onDirty(JSON.stringify(next) !== JSON.stringify(draftOf(base)))
   }
@@ -90,19 +92,34 @@ export function BookForm({
     operation?: 'draft' | 'publish' | 'unpublish',
   ) => {
     setBase(saved)
-    setDraft(draftOf(saved))
+    draftRef.current = draftOf(saved)
+    setDraft(draftRef.current)
     onDirty(false)
     onSaved(saved, operation)
   }
+  const autosave = useDraftAutosave({
+    value: draft, dirty,
+    enabled: draft.slug === base.slug && !locked && !!draft.title.trim(),
+    persist: (value: typeof draft) => mutation.mutateAsync(value),
+    accept: (saved, sent) => {
+      setBase(saved)
+      if (draftRef.current === sent) {
+        draftRef.current = draftOf(saved)
+        setDraft(draftRef.current)
+      }
+      onDirty(JSON.stringify(draftRef.current) !== JSON.stringify(draftOf(saved)))
+      if (saved.slug !== base.slug) onSaved(saved, 'draft')
+    },
+  })
+  const error = loadError ?? autosave.error ?? publication.error
+  const fields = fieldsFor(error)
+  const inputLocked = locked || (autosave.saving && draft.slug !== base.slug)
+  const busy = locked || autosave.saving
   async function save(event: FormEvent) {
     event.preventDefault()
     setLoadError(null)
     publication.reset()
-    try {
-      accept(await mutation.mutateAsync(draft), 'draft')
-    } catch {
-      /* retain draft */
-    }
+    await autosave.saveNow()
   }
   async function release(publish: boolean) {
     setLoadError(null)
@@ -121,9 +138,11 @@ export function BookForm({
     try {
       const latest = await reload()
       setBase(latest)
-      setDraft(draftOf(latest))
+      draftRef.current = draftOf(latest)
+      setDraft(draftRef.current)
       onDirty(false)
       mutation.reset()
+      autosave.reset()
       publication.reset()
       setLoadError(null)
     } catch (error) {
@@ -184,6 +203,9 @@ export function BookForm({
           A newer version is available. Your draft is kept until you reload.
         </p>
       )}
+      <AutosaveStatus saving={autosave.saving} error={autosave.error} dirty={dirty}
+        enabled={draft.slug === base.slug && !!draft.title.trim()} savedAt={autosave.savedAt}
+        reason={draft.slug !== base.slug ? 'Save URL changes manually.' : 'Add a book title to resume autosave.'} />
       <ErrorNotice error={error} />
       <div
         role="group"
@@ -235,7 +257,7 @@ export function BookForm({
                     onChange={(e) => edit({ [key]: e.target.value })}
                     required={key === 'title'}
                     maxLength={max}
-                    disabled={busy}
+                    disabled={inputLocked}
                   />
                 )}
               </Field>
@@ -259,7 +281,7 @@ export function BookForm({
                         value={colour(draft[key], fallback)}
                         className="h-11 w-12 shrink-0 cursor-pointer rounded-xl border bg-transparent p-1"
                         onChange={(e) => edit({ [key]: e.target.value })}
-                        disabled={busy}
+                        disabled={inputLocked}
                       />
                       <input
                         id={id}
@@ -269,7 +291,7 @@ export function BookForm({
                         value={draft[key]}
                         onChange={(e) => edit({ [key]: e.target.value })}
                         maxLength={7}
-                        disabled={busy}
+                        disabled={inputLocked}
                       />
                     </div>
                   )}
@@ -297,7 +319,7 @@ export function BookForm({
                   className={control}
                   value={draft.coverImageUrl}
                   onChange={(e) => edit({ coverImageUrl: e.target.value })}
-                  disabled={busy}
+                  disabled={inputLocked}
                   placeholder="https://…"
                 />
               )}
@@ -344,7 +366,7 @@ export function BookForm({
                         onChange={(e) =>
                           edit({ [key]: Number(e.target.value) })
                         }
-                        disabled={busy}
+                        disabled={inputLocked}
                       />
                     )}
                   </Field>

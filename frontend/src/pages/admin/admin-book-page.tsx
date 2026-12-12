@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { Tabs } from 'radix-ui'
-import { ArrowDown, ArrowLeft, ArrowUp, Plus } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowUp, GripVertical, Plus } from 'lucide-react'
 import { ContentLoading } from '@/features/content/content-state'
 import { adminContent } from '@/features/admin-content/api'
 import {
@@ -71,7 +71,9 @@ function BookWorkspace({
   const navigate = route.useNavigate(),
     [tab, setTab] = useState('book'),
     [selected, setSelected] = useState<string | null>(null),
-    [deleting, setDeleting] = useState(false)
+    [deleting, setDeleting] = useState(false),
+    [dragged, setDragged] = useState<string | null>(null),
+    [dropTarget, setDropTarget] = useState<string | null>(null)
   const { dirty, setDirty, canLeave } = useUnsavedChanges(),
     { notify, toast } = useNotice(),
     reorder = useReorderChapters(book)
@@ -94,6 +96,18 @@ function BookWorkspace({
     } catch {
       /* show error and restored order */
     }
+  }
+  async function dropChapter(target: string) {
+    const from = book.chapters.findIndex(c => c.slug === dragged)
+    const to = book.chapters.findIndex(c => c.slug === target)
+    setDragged(null)
+    setDropTarget(null)
+    if (dirty || reorder.isPending || from < 0 || to < 0 || from === to) return
+    const items = [...book.chapters]
+    const [item] = items.splice(from, 1)
+    items.splice(to, 0, item)
+    try { await reorder.mutateAsync(items); notify('Chapter order saved.') }
+    catch { /* The mutation restores the previous order on failure. */ }
   }
   const select = (slug: string) => {
     if (canLeave()) setSelected(slug)
@@ -208,8 +222,28 @@ function BookWorkspace({
               {book.chapters.map((chapter, i) => (
                 <li
                   key={chapter.id}
-                  className="flex items-center gap-2 px-3 py-3 sm:gap-4 sm:px-5"
+                  className={`flex items-center gap-2 px-3 py-3 sm:gap-4 sm:px-5 ${dropTarget === chapter.slug ? 'bg-primary/10 ring-2 ring-inset ring-primary' : ''}`}
+                  onDragOver={event => {
+                    if (dragged && !dirty && !reorder.isPending) {
+                      event.preventDefault()
+                      event.dataTransfer.dropEffect = 'move'
+                      setDropTarget(chapter.slug)
+                    }
+                  }}
+                  onDrop={event => { event.preventDefault(); void dropChapter(chapter.slug) }}
                 >
+                  <button type="button" className={`${action} hidden w-11 shrink-0 cursor-grab px-0 sm:inline-flex active:cursor-grabbing`}
+                    aria-label={`Drag ${chapter.title} to reorder`} title="Drag to reorder, or use the move buttons"
+                    draggable={!dirty && !reorder.isPending} disabled={dirty || reorder.isPending}
+                    onDragStart={event => {
+                      if (dirty || reorder.isPending) { event.preventDefault(); return }
+                      event.dataTransfer.effectAllowed = 'move'
+                      event.dataTransfer.setData('text/plain', chapter.slug)
+                      setDragged(chapter.slug)
+                    }}
+                    onDragEnd={() => { setDragged(null); setDropTarget(null) }}>
+                    <GripVertical className="size-4" aria-hidden="true" />
+                  </button>
                   <span className="w-6 shrink-0 font-mono text-xs text-muted-foreground">
                     {String(i + 1).padStart(2, '0')}
                   </span>
@@ -300,7 +334,9 @@ function BookWorkspace({
                 onSaved={(chapter, operation) => {
                   setSelected(chapter.slug)
                   notify(
-                    operation === 'publish'
+                    operation === 'restore'
+                      ? 'Version restored to draft. Publish when ready.'
+                      : operation === 'publish'
                       ? 'Chapter published.'
                       : operation === 'unpublish'
                         ? 'Chapter unpublished.'

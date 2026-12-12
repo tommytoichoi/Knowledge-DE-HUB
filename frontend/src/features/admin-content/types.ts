@@ -58,3 +58,20 @@ export interface ChapterInput {
 export interface OrderItem extends Version {
   slug: string
 }
+
+export interface ChapterRevisionSummary {
+  id: string
+  title: string
+  authorName: string | null
+  kind: 'published' | 'restored' | 'baseline' | 'imported'
+  createdAt: string
+}
+export interface ChapterRevision extends ChapterRevisionSummary {
+  level: string | null
+  tags: string[]
+  bodyMd: string
+}
+export interface ChapterRevisionPage {
+  items: ChapterRevisionSummary[]
+  nextOffset: number | null
+}

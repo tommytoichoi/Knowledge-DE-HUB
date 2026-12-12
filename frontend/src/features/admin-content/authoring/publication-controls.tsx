@@ -51,7 +51,7 @@ export function PublicationControls({
       </div>
       <p className="text-xs leading-relaxed text-muted-foreground">
         {dirty
-          ? 'Changes are only in your preview. Save the draft before publishing.'
+          ? 'Changes are not published. Wait for the draft to save before publishing.'
           : publication.hasUnpublishedChanges
             ? 'Draft saved. Publish when it is ready for learners.'
             : publication.status === 'published'

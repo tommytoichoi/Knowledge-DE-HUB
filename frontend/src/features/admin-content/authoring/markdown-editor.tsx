@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import CodeMirror, { EditorView } from '@uiw/react-codemirror'
 import { markdown } from '@codemirror/lang-markdown'
-import { Bold, Code, Heading2, Italic, List, Table } from 'lucide-react'
+import { Bold, Code, Heading2, Italic, List, Table, Link, Image, X } from 'lucide-react'
 import { pageHighlightField, setPageHighlight, type PageHighlight } from './editor-page-highlight'
-import { action } from '../components'
+import { Dialog } from 'radix-ui'
+import { action, control, primaryAction } from '../components'
+import { markdownLink } from './markdown-link'
 const tools = [
   { label: 'Heading', Icon: Heading2, before: '## ', after: '' },
   { label: 'Bold', Icon: Bold, before: '**', after: '**' },
@@ -33,6 +35,27 @@ export function MarkdownEditor({
   pageHighlight: PageHighlight | null
 }) {
   const view = useRef<EditorView | null>(null)
+  const [linkMode, setLinkMode] = useState<'link' | 'image' | null>(null)
+  const [linkText, setLinkText] = useState(''), [linkUrl, setLinkUrl] = useState(''), [linkError, setLinkError] = useState('')
+  const insertion = useRef({ from: 0, to: 0 })
+  function openLink(mode: 'link' | 'image') {
+    const editor = view.current
+    if (!editor) return
+    const { from, to } = editor.state.selection.main
+    insertion.current = { from, to }
+    setLinkText(editor.state.sliceDoc(from, to))
+    setLinkUrl(''); setLinkError(''); setLinkMode(mode)
+  }
+  function closeLink() { setLinkMode(null); requestAnimationFrame(() => view.current?.focus()) }
+  function insertLink() {
+    try {
+      const text = markdownLink(linkText, linkUrl, linkMode === 'image'), editor = view.current
+      if (!editor) return
+      const { from, to } = insertion.current
+      editor.dispatch({ changes: { from, to, insert: text }, selection: { anchor: from + text.length } })
+      closeLink()
+    } catch (error) { setLinkError((error as Error).message) }
+  }
   const extensions = useMemo(
     () => [
       markdown(),
@@ -139,10 +162,30 @@ export function MarkdownEditor({
             <Icon className="size-4 shrink-0" aria-hidden="true" />
           </button>
         ))}
+        <button type="button" className={`${action} h-10 min-h-10 w-10 px-0!`} aria-label="Insert link" disabled={disabled} onClick={() => openLink('link')}><Link className="size-4" aria-hidden="true" /></button>
+        <button type="button" className={`${action} h-10 min-h-10 w-10 px-0!`} aria-label="Insert image URL" disabled={disabled} onClick={() => openLink('image')}><Image className="size-4" aria-hidden="true" /></button>
       </div>
       <p role="status" className="border-b px-4 py-2 text-xs text-muted-foreground">
         {pageHighlight ? `${pageHighlight.label} · highlighted below` : 'Turn a preview page to locate its Markdown'}
       </p>
+      <Dialog.Root open={linkMode !== null} onOpenChange={open => { if (!open) closeLink() }}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm" />
+          <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(460px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 space-y-4 rounded-2xl border bg-background p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <Dialog.Title className="font-display text-2xl">{linkMode === 'image' ? 'Insert image URL' : 'Insert link'}</Dialog.Title>
+              <button type="button" className={action} aria-label="Close insertion" onClick={closeLink}><X className="size-4" aria-hidden="true" /></button>
+            </div>
+            <Dialog.Description className="text-sm text-muted-foreground">{linkMode === 'image' ? 'Use an existing image URL. File uploads will be available later.' : 'Link text and destination appear in your draft preview.'}</Dialog.Description>
+            <form className="space-y-4" onSubmit={event => { event.preventDefault(); event.stopPropagation(); insertLink() }}>
+              <label className="block space-y-2 text-sm"><span>{linkMode === 'image' ? 'Image description' : 'Link text'}</span><input className={control} value={linkText} onChange={event => setLinkText(event.target.value)} required /></label>
+              <label className="block space-y-2 text-sm"><span>URL</span><input className={control} value={linkUrl} onChange={event => setLinkUrl(event.target.value)} placeholder="https://… or /…" required aria-invalid={!!linkError} aria-describedby={linkError ? `${id}-link-error` : undefined} /></label>
+              {linkError && <p id={`${id}-link-error`} role="alert" className="text-sm text-destructive">{linkError}</p>}
+              <div className="flex justify-end gap-2"><button type="button" className={action} onClick={closeLink}>Cancel</button><button type="submit" className={primaryAction}>Insert</button></div>
+            </form>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
       <CodeMirror
         height="min(65dvh, 640px)"
         minHeight="360px"

@@ -6,6 +6,8 @@ import type {
   ChapterInput,
   OrderItem,
   BookDraftInput,
+  ChapterRevision,
+  ChapterRevisionPage,
 } from './types'
 export class AdminContentError extends Error {
   status: number
@@ -72,6 +74,12 @@ const path = (slug: string) => `/${encodeURIComponent(slug)}`
 const chapterPath = (book: string, chapter: string) =>
   `${path(book)}/chapters/${encodeURIComponent(chapter)}`
 export const adminContent = {
+  revisions: (book: string, chapter: string, offset = 0, signal?: AbortSignal) =>
+    request<ChapterRevisionPage>(`${chapterPath(book, chapter)}/revisions?offset=${offset}`, 'GET', undefined, signal),
+  revision: (book: string, chapter: string, revision: string, signal?: AbortSignal) =>
+    request<ChapterRevision>(`${chapterPath(book, chapter)}/revisions/${encodeURIComponent(revision)}`, 'GET', undefined, signal),
+  restoreRevision: (book: string, chapter: string, revision: string, updatedAt: string) =>
+    request<AdminChapter>(`${chapterPath(book, chapter)}/revisions/${encodeURIComponent(revision)}/restore`, 'POST', { updatedAt }),
   publishBook: (slug: string, updatedAt: string) =>
     request<AdminBookDetail>(`${path(slug)}/publish`, 'POST', { updatedAt }),
   unpublishBook: (slug: string, updatedAt: string) =>
