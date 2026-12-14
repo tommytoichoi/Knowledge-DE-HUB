@@ -9,11 +9,16 @@ import { ThemeToggle } from '@/components/theme-toggle'
 import type { ShelfBook } from '@/features/content/types'
 import { useBooks, useBook } from '@/features/content/queries'
 import { ContentError, ContentLoading } from '@/features/content/content-state'
+import { ContinueReadingCard } from '@/features/progress/continue-reading'
+import { useProgress } from '@/features/progress/queries'
+import { cn } from '@/lib/utils'
 
 const route = getRouteApi('/')
 
 /*
  * Vertical layout, top to bottom:  top bar · data plant · book title · shelf · progress/hint.
+ * "Continue reading" (learners with progress) sits in the free bottom-left corner of the
+ * progress/hint band, so it takes no room from anything else.
  * Books have fixed pixel sizes, so on short viewports (e.g. a laptop at 125–150% Windows
  * scaling ≈ 600px tall) the whole shelf is scaled down to leave room for the plant.
  */
@@ -56,6 +61,9 @@ export function ShelfPage() {
   const initialIndex = Math.max(0, books.findIndex((b) => b.slug === book))
   const pageRef = useRef<HTMLDivElement>(null)
   const layout = useShelfLayout(pageRef)
+  // Learners only (no request for guests). Nothing is drawn while loading or on an error.
+  const inProgress = useProgress().data ?? []
+  const lastRead = inProgress[0]
 
   const openReader = (b: ShelfBook) =>
     navigate({ to: '/books/$bookSlug', params: { bookSlug: b.slug } })
@@ -90,6 +98,17 @@ export function ShelfPage() {
         </nav>
       </header>
 
+      {/*
+        Book read last. Below 640px the plant is hidden and its band under the top bar is free;
+        from 640px up the card goes to the bottom-left corner, beside the centred progress bar.
+      */}
+      {lastRead && (
+        <ContinueReadingCard
+          item={lastRead}
+          className="absolute left-4 top-[88px] z-20 w-60 max-w-[calc(100vw-6rem)] sm:bottom-2 sm:top-auto sm:w-52 lg:w-60"
+        />
+      )}
+
       {query.error ? <div className="absolute inset-0 z-10 flex items-center justify-center"><ContentError error={query.error} retry={() => { void query.refetch() }} /></div>
         : query.isPending ? <div className="absolute inset-0 z-10 flex items-center justify-center"><ContentLoading /></div>
           : books.length === 0 ? <p role="status" className="absolute inset-0 z-10 flex items-center justify-center text-muted-foreground">No published books yet.</p>
@@ -97,11 +116,12 @@ export function ShelfPage() {
         books={books}
         initialIndex={initialIndex}
         renderPage={(_, i, isOpen) => (
-          <OpenBookPage book={books[i]} isOpen={isOpen} onRead={() => openReader(books[i])} />
+          <OpenBookPage book={books[i]} isOpen={isOpen} started={inProgress.some((p) => p.bookSlug === books[i].slug)} onRead={() => openReader(books[i])} />
         )}
       />}
 
-      <p className="pointer-events-none absolute inset-x-0 bottom-3 z-20 text-center font-mono text-[11px] tracking-wide text-muted-foreground">
+      {/* Below 1024px the card would run into this line; a returning reader knows the shelf. */}
+      <p className={cn('pointer-events-none absolute inset-x-0 bottom-3 z-20 text-center font-mono text-[11px] tracking-wide text-muted-foreground', lastRead && 'max-lg:hidden')}>
         Scroll, drag or use ← → to browse · click a book twice to open it
       </p>
     </div>
@@ -109,7 +129,7 @@ export function ShelfPage() {
 }
 
 /** The page revealed when a book swings open on the shelf. Always light, like paper. */
-function OpenBookPage({ book, isOpen, onRead }: { book: ShelfBook; isOpen: boolean; onRead: () => void }) {
+function OpenBookPage({ book, isOpen, started, onRead }: { book: ShelfBook; isOpen: boolean; started: boolean; onRead: () => void }) {
   const detail = useBook(book.slug, isOpen)
   const chapters = detail.data?.chapters ?? []
 
@@ -143,7 +163,7 @@ function OpenBookPage({ book, isOpen, onRead }: { book: ShelfBook; isOpen: boole
           onKeyDown={(e) => e.stopPropagation()}
           className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-blue-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600"
         >
-          Start reading <ArrowRight className="size-4" aria-hidden="true" />
+          {started ? 'Continue reading' : 'Start reading'} <ArrowRight className="size-4" aria-hidden="true" />
         </button>
       </div>
     </div>

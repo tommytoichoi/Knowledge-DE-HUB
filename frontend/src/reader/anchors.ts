@@ -53,6 +53,38 @@ export function chapterFirstPage(pages: Page[], chapter: string): number {
 }
 
 /**
+ * Chapters whose last page is among the pages on screen. Only written chapters count: the
+ * single title page of an unwritten chapter is not an end anyone has read up to.
+ */
+export function chapterEndsInView(pages: Page[], visible: readonly number[]): string[] {
+  const ends: string[] = []
+  for (const i of visible) {
+    const page = pages[i]
+    if (!page || page.kind !== 'flow') continue
+    if (pages[i + 1]?.chapter !== page.chapter && !ends.includes(page.chapter)) ends.push(page.chapter)
+  }
+  return ends
+}
+
+/**
+ * How much of `chapter` has been read once the `visible` pages are on screen, 0–1:
+ * its pages up to the last visible one, out of all its pages.
+ */
+export function chapterFractionInView(pages: Page[], visible: readonly number[], chapter: string): number {
+  let first = -1
+  let count = 0
+  for (let i = 0; i < pages.length; i++) {
+    if (pages[i].chapter !== chapter) continue
+    if (first < 0) first = i
+    count++
+  }
+  if (count === 0) return 0
+  let last = -1
+  for (const i of visible) if (pages[i]?.chapter === chapter && i > last) last = i
+  return last < 0 ? 0 : (last - first + 1) / count
+}
+
+/**
  * Anchor for a DOM point inside a rendered block (e.g. a text selection on a page).
  * Seam for highlights (RDR-04): every block element carries `data-block`, on pages too.
  */

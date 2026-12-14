@@ -164,3 +164,31 @@ mới tự nhận Free qua trigger. API/màn hình quản trị plan thuộc PLN
 **Nghiệm thu 2026-12-14.** Test tích hợp với Postgres thật và kiểm tra trên trình duyệt cho
 guest / member / Pro / admin đều đạt; chi tiết ở [feature tickets](feature-tickets.md). Mục
 nghiệm thu 2026-12-06 ở trên là bằng chứng lịch sử của read API trước khi có guest preview.
+
+## Reading progress and reading events (RDR-06, ANA-01 — 2026-12-14)
+
+Migration `00006` thêm hai bảng; module backend là `internal/modules/reading`, client ở
+`frontend/src/features/progress`.
+
+| Endpoint | Ai gọi được | Ý nghĩa |
+|---|---|---|
+| `GET /api/v1/me/progress` | learner (guest 401, admin 403) | Danh sách sách đang đọc, mới nhất trước; chỉ gồm sách/chương đang published |
+| `PUT /api/v1/me/books/{slug}/progress` | learner | Lưu vị trí: `{chapterSlug, blockId, offset, percent}`; một dòng cho mỗi (user, sách) |
+| `POST /api/v1/events` | guest và learner (admin 403) | Lô 1–50 sự kiện `{bookSlug, chapterSlug?, kind, seconds?}` kèm `anonId`; trả `204` |
+
+- **Vị trí là content anchor** (chương + block + offset ký tự), không phải số trang, nên vẫn đúng khi
+  đổi cỡ chữ, cửa sổ hay chế độ Pages ⇄ Scroll. `offset` và `seconds` phải là số nguyên; field lạ bị `400`.
+- **Lưu:** chỉ learner. Reader chờ 2 giây sau lần đổi vị trí cuối rồi mới `PUT`, bỏ qua vị trí trùng,
+  và gửi nốt khi tab bị ẩn/đóng. Chỉ mở sách mà chưa lật trang thì chưa lưu gì.
+- **Đọc tiếp:** lần tải đầu của `/books/{slug}` mở đúng đoạn đã lưu nếu URL không có `?chapter=`
+  hoặc `?chapter=` trùng chương đã lưu; `?chapter=` khác thì mở đầu chương đó.
+- **Percent:** một công thức cho cả hai chế độ — mỗi chương *đã viết* tính ngang nhau, chương chưa viết
+  không tính, cộng phần đã đọc của chương hiện tại. Đọc hết chương đã viết cuối cùng là 100%.
+- **Sự kiện:** `open` khi một chương trở thành chương đang đọc; `page` mang số giây đọc thật (tab đang
+  hiển thị, tối đa 60 giây mỗi lần cộng); `complete` khi tới cuối một chương đọc được trọn vẹn (không
+  phát cho chương bị khóa/preview hay chưa viết). Gửi tối đa 30 giây một lần và bằng `sendBeacon` khi
+  rời trang. `user_id` lấy từ session, guest chỉ có `anon_id` ngẫu nhiên lưu ở `localStorage`
+  (`dehub.anon`). Sự kiện không chứa nội dung sách hay thông tin cá nhân.
+
+Việc còn mở trước khi mở công khai: `POST /events` chưa có giới hạn tần suất và chưa có chính sách
+xóa dữ liệu cũ; chưa phát hiện người đọc "treo máy" (tab mở nhưng không thao tác vẫn cộng giây).

@@ -18,6 +18,26 @@ export interface ContentAnchor {
   offset: number
 }
 
+/** Pages mode: where the reader is once a view has settled (reading progress, reading events). */
+export interface PagedPosition {
+  /** Start of the page in front of the reader. */
+  anchor: ContentAnchor
+  /** How much of the anchor's chapter has been read with these pages on screen, 0–1. */
+  fraction: number
+  /** Chapters whose last written page is on screen. */
+  chapterEnds: string[]
+}
+
+/** Scroll mode: where the reader is in the chapter on screen. */
+export interface ScrollPosition {
+  /** First block below the top bar (block start, offset 0). */
+  anchor: ContentAnchor
+  /** How much of the chapter has been scrolled into view, 0–1. */
+  fraction: number
+  /** The end of the chapter text is on screen. */
+  atEnd: boolean
+}
+
 /** Half-open offsets into the Markdown source, using UTF-16 like CodeMirror. */
 export interface SourceRange { from: number; to: number }
 export interface VisiblePageSource {

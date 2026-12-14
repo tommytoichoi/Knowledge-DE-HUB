@@ -9,6 +9,8 @@ import {
 import { ChevronLeft, ChevronRight, LoaderCircle } from 'lucide-react'
 import {
   anchorToPage,
+  chapterEndsInView,
+  chapterFractionInView,
   chapterFirstPage,
   chapterStart,
   lastView,
@@ -24,13 +26,17 @@ import {
 import { PageFace, type BookMeta } from './page-face'
 import type { ReaderMargins } from './reading-settings'
 import { mergeSourceRanges } from './source-ranges'
-import type { ContentAnchor, PageGeometry, VisiblePageSource } from './types'
+import type { ContentAnchor, PagedPosition, PageGeometry, VisiblePageSource } from './types'
 import { computeGeometry, useBookPages } from './use-book-pages'
 import type { ReaderBook as ShelfBook, Note } from '@/features/content/types'
 import { cn } from '@/lib/utils'
 
 interface Props {
   onVisibleSourceChange?: (selection: VisiblePageSource | null) => void
+  /** Passage to open at (resume). Read once, when the reader mounts; must be in `chapter`. */
+  initialAnchor?: ContentAnchor | null
+  /** Called with the reading position whenever a view has settled or the pages were re-cut. */
+  onPositionChange?: (position: PagedPosition) => void
   chapterOffset?: number
   keyboardEnabled?: boolean
   notes: Record<string, Note>
@@ -52,6 +58,8 @@ export function PagedReader({
   notes,
   book,
   onVisibleSourceChange,
+  initialAnchor,
+  onPositionChange,
   chapter,
   onChapterInView,
   typography,
@@ -96,7 +104,9 @@ export function PagedReader({
   const [view, setView] = useState(0)
   const viewRef = useRef(0)
   /** Reading position. Only reader navigation moves it, so resizing never drifts. */
-  const anchorRef = useRef<ContentAnchor>(chapterStart(chapter))
+  const anchorRef = useRef<ContentAnchor>(
+    initialAnchor?.chapter === chapter ? initialAnchor : chapterStart(chapter),
+  )
   const flipRef = useRef<FlipBookHandle>(null)
 
   /** The page in front of the reader: left page of a spread, unless the right one opens a chapter. */
@@ -153,7 +163,8 @@ export function PagedReader({
   // URL chapter changed (TOC link, back/forward): flip there, page by page.
   useEffect(() => {
     if (!pages.length) {
-      anchorRef.current = chapterStart(chapter)
+      // keep a resume anchor of this chapter while the pages are still being laid out
+      if (anchorRef.current.chapter !== chapter) anchorRef.current = chapterStart(chapter)
       return
     }
     if (
@@ -248,6 +259,21 @@ export function PagedReader({
       includesTitle: shown.some(p => p.kind === 'flow' && p.blocks.some(b => b.id === `${chapter}:title`)),
     })
   }, [pages, view, spread, chapter, notes, onVisibleSourceChange])
+
+  // Report the reading position (progress, reading events): settled views only, like above.
+  useEffect(() => {
+    if (!onPositionChange || !pages.length) return
+    const anchor = anchorRef.current
+    const p = anchorToPage(pages, anchor)
+    // Right after a re-cut `view` still belongs to the old pages for one render: wait for it.
+    if (p < 0 || viewOfPage(p, spread) !== view) return
+    const shown = visiblePages(view, spread, pages.length)
+    onPositionChange({
+      anchor,
+      fraction: chapterFractionInView(pages, shown.length ? shown : [p], anchor.chapter),
+      chapterEnds: chapterEndsInView(pages, shown),
+    })
+  }, [pages, view, spread, onPositionChange])
 
   // ── Page counter ──
   const vis = visiblePages(view, spread, pages.length)

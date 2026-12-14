@@ -31,7 +31,7 @@
 - [ ] RDR-03 Bookmark ribbon
 - [ ] RDR-04 Highlights & notes
 - [ ] RDR-05 Reading settings (themes, fonts)
-- [ ] RDR-06 Reading progress & "continue reading"
+- [x] RDR-06 Reading progress & "continue reading" — saved per book as a content anchor, resume, Continue cards on the shelf and `/me`; validated 2026-12-14
 
 **F3 · Open to the world**
 - [ ] ACCT-01 Self sign-up (email + password)
@@ -48,10 +48,16 @@
 - [ ] RVW-02 Review moderation
 
 **F5 · Insights (admin dashboard)**
-- [ ] ANA-01 Reading events
+- [x] ANA-01 Reading events — `open` / `page` / `complete` batches from guests and learners; validated 2026-12-14
 - [ ] ANA-02 Postgres → DuckDB sync (star schema)
 - [ ] ANA-03 Dashboard API
 - [ ] ANA-04 Dashboard UI
+
+**F6 · Practice — run and watch queries** (idea recorded 2026-12-14, not started)
+- [ ] PRC-01 SQL playground in the browser
+- [ ] PRC-02 Step-by-step query flow
+- [ ] PRC-03 Real execution plan view
+- [ ] PRC-04 Exercises with automatic checking
 
 ```
 backend M1 ─┬─ ACCT-01 ─ ACCT-02
@@ -74,9 +80,10 @@ hub is public comes later. Work top to bottom; reorder here if the plan changes.
 |---|---|---|---|
 | 1 | Daily reading | RDR-06 + ANA-01 → RDR-03 → RDR-05 (persist) → RDR-04 | Progress is the base for the bookmark, the library and the stats; events start piling up early |
 | 2 | Dashboard (learn DuckDB) | ANA-02 → ANA-03 → ANA-04 | Real reading data exists by then |
-| 3 | Library & reviews | LIB-01 → RVW-01 → RVW-02 | RVW-01 also feeds "best / worst rated" in the dashboard |
-| 4 | Open to the public | PLN-01 → PLN-02 → ACCT-01 → BE-15 → BE-16 | Only needed once other people use the hub |
-| 5 | Later / waiting | CNT-04 leftovers · CNT-03 upload (needs a storage choice) · ACCT-02 Google (needs an OAuth client) · BE-18 | Low priority or blocked on a decision |
+| 3 | Practice | PRC-01 → PRC-02 → PRC-03 → PRC-04 | Builds on the DuckDB experience from the dashboard |
+| 4 | Library & reviews | LIB-01 → RVW-01 → RVW-02 | RVW-01 also feeds "best / worst rated" in the dashboard |
+| 5 | Open to the public | PLN-01 → PLN-02 → ACCT-01 → BE-15 → BE-16 | Only needed once other people use the hub |
+| 6 | Later / waiting | CNT-04 leftovers · CNT-03 upload (needs a storage choice) · ACCT-02 Google (needs an OAuth client) · BE-18 | Low priority or blocked on a decision |
 
 ---
 
@@ -387,6 +394,47 @@ Hidden reviews don't count in averages.
 charts following the **dataviz** guidance (accessible colours in both themes).
 
 **Done when** an admin can answer "which book is read most this month?" in one glance.
+
+---
+
+## F6 — Practice: run and watch queries
+
+Idea from 2026-12-14, direction agreed, **not scheduled yet**. Reading stays reading: a chapter only
+gets a small "See how it runs" button on an example; exercises live in their own practice area.
+
+### PRC-01 · SQL playground in the browser · L · FE
+- **DuckDB-WASM** runs inside the reader's own browser tab: every visitor gets a private database and
+  the server never executes SQL typed by strangers (máy chủ không phải chạy SQL của người lạ).
+  Many visitors therefore cost the server only static file downloads.
+- Editor (CodeMirror, already in the project), Run, result table, error messages, a few sample
+  datasets shipped as **Parquet** files. The engine is several MB: load it only when the panel opens.
+- Decide the Markdown convention that marks an example as runnable (for instance a code fence
+  starting with `sql run dataset=attempts`) **before** much content is written.
+
+**Done when** a reader can run and edit a chapter's example query without leaving the page.
+
+### PRC-02 · Step-by-step query flow · L · FE
+- "Debugger" for one `SELECT`: step through the **logical order** FROM → WHERE → GROUP BY → HAVING →
+  SELECT → ORDER BY → LIMIT. Each step shows the real intermediate table, obtained by running the
+  query built up to that step in PRC-01's engine.
+- Drawn as an isometric flow in the style of the home page's water plant: each step is a station,
+  rows are drops, WHERE lets fewer drops through. Isometric 2D, not full 3D; honours reduced motion.
+- First version: single-table queries. Joins and subqueries later.
+
+**Done when** stepping through an example shows which rows survive each clause.
+
+### PRC-03 · Real execution plan view · M · FE
+- Run `EXPLAIN ANALYZE` and draw the operator tree with row counts and timings, next to PRC-02's
+  logical order. The difference (for example a filter pushed down below a join) is the lesson:
+  what you write is not the order the engine runs.
+
+**Done when** a reader can compare "how I wrote it" with "how the engine ran it" for one query.
+
+### PRC-04 · Exercises with automatic checking · L · FE+BE
+- Practice area with tasks per topic; an answer is checked by comparing its result set with the
+  expected one. Attempts and scores are stored per learner (feeds the dashboard).
+
+**Done when** a learner can solve a task, get a pass/fail with the differing rows, and see past attempts.
 
 ---
 

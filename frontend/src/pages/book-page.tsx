@@ -1,19 +1,27 @@
-import { useCallback, useLayoutEffect, useState, type ComponentProps, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties } from 'react'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { ArrowLeft, ArrowRight, BookOpen, FilePlus2, LockKeyhole, PanelLeftClose, PanelLeftOpen, ScrollText, X } from 'lucide-react'
 import { AccountMenu } from '@/components/account-menu'
 import { ApiStatus } from '@/components/api-status'
-import type { Chapter, ReaderBook as ShelfBook } from '@/features/content/types'
+import type { Chapter, Note, ReaderBook as ShelfBook } from '@/features/content/types'
 import { useBook, useBookChapters, useChapter } from '@/features/content/queries'
 import { lockedChapterNote } from '@/features/content/api'
 import { ContentError, ContentLoading } from '@/features/content/content-state'
+import { bookPercent } from '@/features/progress/percent'
+import { useSavedProgress } from '@/features/progress/queries'
+import { resumeTarget } from '@/features/progress/resume'
+import type { ProgressItem } from '@/features/progress/types'
+import { useReadingEvents } from '@/features/progress/use-reading-events'
+import { useReadingProgress } from '@/features/progress/use-reading-progress'
 import { cn } from '@/lib/utils'
 import { ChapterFlow } from '@/reader/chapter-content'
 import { PagedReader } from '@/reader/paged-reader'
 import { pad2 } from '@/reader/prose'
 import { ReaderSettingsButton } from '@/reader/reader-settings-panel'
 import { FONT_STACK, isDarkTheme, MARGIN_PX, useReadingSettings, type ReaderTheme } from '@/reader/reading-settings'
+import type { ContentAnchor, PagedPosition, ScrollPosition } from '@/reader/types'
 import { useMediaQuery } from '@/reader/use-media-query'
+import { useScrollPosition } from '@/reader/use-scroll-position'
 
 const route = getRouteApi('/books/$bookSlug')
 
@@ -43,14 +51,20 @@ function useReaderTheme(theme: ReaderTheme) {
 /** Reader: table of contents + the book, as turning pages (default) or one scrolling chapter. */
 export function BookPage() {
   const { bookSlug } = route.useParams()
-  const query = useBook(bookSlug)
-  if (query.error) return <ContentError error={query.error} retry={() => { void query.refetch() }} />
-  if (query.isPending || !query.data) return <ContentLoading label="Loading contents…" />
-  if (!query.data.chapters.length) return <div className="grid min-h-dvh place-content-center gap-4 px-6 text-center"><p>No published chapters yet.</p><Link to="/">Back to the shelf</Link></div>
-  return <BookReader key={bookSlug} book={query.data} />
+  return <BookLoader key={bookSlug} bookSlug={bookSlug} />
 }
 
-function BookReader({ book }: { book: ShelfBook }) {
+/** Loads the book and, for a learner, the place they stopped at, before the reader opens. */
+function BookLoader({ bookSlug }: { bookSlug: string }) {
+  const query = useBook(bookSlug)
+  const saved = useSavedProgress(bookSlug)
+  if (query.error) return <ContentError error={query.error} retry={() => { void query.refetch() }} />
+  if (query.isPending || !query.data || !saved.ready) return <ContentLoading label="Loading contents…" />
+  if (!query.data.chapters.length) return <div className="grid min-h-dvh place-content-center gap-4 px-6 text-center"><p>No published chapters yet.</p><Link to="/">Back to the shelf</Link></div>
+  return <BookReader book={query.data} saved={saved.item} />
+}
+
+function BookReader({ book, saved }: { book: ShelfBook; saved: ProgressItem | null }) {
   const { chapter: chapterSlug } = route.useSearch()
   const navigate = route.useNavigate()
   const [settings, update] = useReadingSettings()
@@ -67,11 +81,60 @@ function BookReader({ book }: { book: ShelfBook }) {
     [chapterSlug, navigate],
   )
 
-  const found = chapterSlug ? book.chapters.findIndex((c) => c.slug === chapterSlug) : -1
+  // Resume (RDR-06): decided once, when the book opens. Navigation afterwards works as before.
+  const [resume] = useState(() => resumeTarget(saved, chapterSlug, book.chapters.map((c) => c.slug)))
+  // Until the URL names a chapter, the saved chapter stands in for it.
+  const [resumePending, setResumePending] = useState(() => resume !== null && !chapterSlug)
+  if (resumePending && chapterSlug) setResumePending(false)
+  useEffect(() => {
+    if (resumePending && resume) void navigate({ search: { chapter: resume.chapter }, replace: true, resetScroll: false })
+  }, [resumePending, resume, navigate])
+  const wanted = chapterSlug ?? (resumePending ? resume?.chapter : undefined)
+
+  const found = wanted ? book.chapters.findIndex((c) => c.slug === wanted) : -1
   const firstReadable = book.chapters.findIndex(c => c.written && (!c.access?.locked || c.access.preview))
   const index = Math.max(0, found >= 0 ? found : firstReadable >= 0 ? firstReadable : book.chapters.findIndex(c => c.written))
   const chapter = book.chapters[index]
   const paged = settings.layout === 'pages'
+
+  /*
+   * Reading position, reported by whichever layout is on screen.
+   * - position: latest anchor. A layout that mounts opens at it (resume, Pages ⇄ Scroll).
+   * - baseline: the next report is where the reader already was, not a change to save.
+   */
+  const position = useRef<ContentAnchor | null>(resume)
+  const baseline = useRef(true)
+  const progress = useReadingProgress(book.slug)
+  const chapters = book.chapters
+  const events = useReadingEvents(book.slug, chapter.slug, chapter.written && !chapter.access?.locked)
+  const reportProgress = progress.report
+  const setChapterEnds = events.setEnds
+  const track = useCallback(
+    (anchor: ContentAnchor, percent: number, chapterEnds: readonly string[]) => {
+      position.current = anchor
+      reportProgress({ chapterSlug: anchor.chapter, blockId: anchor.blockId, offset: anchor.offset, percent }, baseline.current)
+      baseline.current = false
+      setChapterEnds(chapterEnds)
+    },
+    [reportProgress, setChapterEnds],
+  )
+  const onPagedPosition = useCallback(
+    (p: PagedPosition) => track(p.anchor, bookPercent(chapters, p.anchor.chapter, p.fraction), p.chapterEnds),
+    [track, chapters],
+  )
+  const onScrollPosition = useCallback(
+    (p: ScrollPosition) => track(p.anchor, bookPercent(chapters, p.anchor.chapter, p.fraction), p.atEnd ? [p.anchor.chapter] : []),
+    [track, chapters],
+  )
+  // Another chapter was chosen (contents, previous/next, back): it starts at its beginning.
+  useEffect(() => {
+    if (position.current && position.current.chapter !== chapter.slug) position.current = null
+  }, [chapter.slug])
+  // Pages ⇄ Scroll shows the same passage again: its first report is not a change either.
+  // (A layout effect, so it runs before the new layout reports from its own effects.)
+  useLayoutEffect(() => {
+    baseline.current = true
+  }, [settings.layout])
 
   const vars = {
     '--reader-font': FONT_STACK[settings.font],
@@ -166,6 +229,8 @@ function BookReader({ book }: { book: ShelfBook }) {
             book={book}
             chapter={chapter.slug}
             onChapterInView={onChapterInView}
+            initialAnchor={position.current}
+            onPositionChange={onPagedPosition}
             typography={typography}
             margins={settings.margins}
             reducedMotion={reducedMotion}
@@ -175,7 +240,7 @@ function BookReader({ book }: { book: ShelfBook }) {
         <div className="mx-auto grid w-full max-w-7xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[300px_minmax(0,1fr)] lg:py-10">
           <ChapterSidebar book={book} activeIndex={index} className="reader-chrome lg:sticky lg:top-20" />
           <main className="min-w-0 space-y-6">
-            <ScrollChapter book={book} chapter={chapter} index={index} margins={settings.margins} />
+            <ScrollChapter book={book} chapter={chapter} index={index} margins={settings.margins} initialAnchor={position.current} onPosition={onScrollPosition} />
             <ChapterPager book={book} index={index} />
           </main>
         </div>
@@ -303,7 +368,10 @@ function BookPages(props: Omit<ComponentProps<typeof PagedReader>, 'notes'>) {
   if (chapters.pending) return <ContentLoading label="Loading chapters…" />
   return <PagedReader {...props} notes={chapters.notes} />
 }
-function ScrollChapter({ book, chapter, index, margins }: { book: ShelfBook; chapter: Chapter; index: number; margins: keyof typeof MARGIN_PX }) {
+function ScrollChapter({ book, chapter, index, margins, initialAnchor, onPosition }: {
+  book: ShelfBook; chapter: Chapter; index: number; margins: keyof typeof MARGIN_PX
+  initialAnchor: ContentAnchor | null; onPosition: (position: ScrollPosition) => void
+}) {
   const query = useChapter(book.slug, chapter.slug, chapter.written && (!chapter.access?.locked || chapter.access.preview))
   if (chapter.access?.locked && !chapter.access.preview) return <article className="bento reader-column px-6 py-8 sm:px-10">
     <ChapterFlow slug={chapter.slug} index={index} note={lockedChapterNote(book.slug, chapter)} />
@@ -312,6 +380,17 @@ function ScrollChapter({ book, chapter, index, margins }: { book: ShelfBook; cha
   if (query.error) return <ContentError error={query.error} retry={() => { void query.refetch() }} />
   if (query.isPending || !query.data) return <ContentLoading label="Loading chapter…" />
   return <article className="bento reader-column py-8 sm:py-12" style={{ paddingInline: `clamp(20px, 5vw, ${MARGIN_PX[margins] + 16}px)` }}>
-    <ChapterFlow slug={chapter.slug} index={index} note={query.data} className="mx-auto max-w-[72ch]" />
+    <ScrollFlow key={chapter.slug} slug={chapter.slug} index={index} note={query.data} initialAnchor={initialAnchor} onPosition={onPosition} />
   </article>
+}
+
+/** The chapter text of scroll mode. Mounted once per chapter, when its text is there. */
+function ScrollFlow({ slug, index, note, initialAnchor, onPosition }: {
+  slug: string; index: number; note: Note
+  initialAnchor: ContentAnchor | null; onPosition: (position: ScrollPosition) => void
+}) {
+  const flow = useRef<HTMLDivElement | null>(null)
+  const setFlow = useCallback((el: HTMLDivElement | null) => { flow.current = el }, [])
+  useScrollPosition(flow, slug, initialAnchor, onPosition)
+  return <ChapterFlow slug={slug} index={index} note={note} flowRef={setFlow} className="mx-auto max-w-[72ch]" />
 }

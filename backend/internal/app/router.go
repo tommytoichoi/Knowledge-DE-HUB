@@ -12,6 +12,8 @@ import (
 	authservice "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/auth/service"
 	contentcontroller "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/content/controller"
 	contentservice "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/content/service"
+	readingcontroller "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/reading/controller"
+	readingservice "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/reading/service"
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/system/controller"
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/system/repository"
 	healthimpl "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/system/service/impl"
@@ -24,6 +26,7 @@ type Deps struct {
 	Version       string
 	AdminContent  contentservice.AdminContentService
 	Content       contentservice.ContentService
+	Reading       readingservice.ReadingService
 	Auth          authservice.AuthService
 	SecureCookies bool
 	Logger        *slog.Logger // optional; defaults to slog.Default()
@@ -76,6 +79,17 @@ func NewRouter(d Deps) http.Handler {
 					user.Get("/books", content.ListBooks)
 					user.Get("/books/{slug}", content.GetBook)
 					user.Get("/books/{slug}/chapters/{chapterSlug}", content.GetChapter)
+				}
+				if d.Reading != nil {
+					// Reading events (ANA-01) come from guests too, so they sit in this group.
+					user.Post("/events", readingcontroller.NewReadingController(d.Reading).RecordEvents)
+				}
+			})
+			// Private learner workspace: guests get 401, admins 403.
+			r.Route("/me", func(me chi.Router) {
+				me.Use(authcontroller.LoadSession(d.Auth), authcontroller.RequireUser)
+				if d.Reading != nil {
+					readingcontroller.NewReadingController(d.Reading).RegisterMe(me)
 				}
 			})
 			r.Route("/admin", func(admin chi.Router) {
