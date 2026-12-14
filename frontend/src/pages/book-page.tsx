@@ -106,17 +106,20 @@ function BookReader({ book, saved }: { book: ShelfBook; saved: ProgressItem | nu
   const baseline = useRef(true)
   const progress = useReadingProgress(book.slug)
   const chapters = book.chapters
-  const events = useReadingEvents(book.slug, chapter.slug, chapter.written && !chapter.access?.locked)
+  const events = useReadingEvents(book.slug, chapter.written ? chapter.slug : null, chapter.written && !chapter.access?.locked)
   const reportProgress = progress.report
   const setChapterEnds = events.setEnds
   const track = useCallback(
     (anchor: ContentAnchor, percent: number, chapterEnds: readonly string[]) => {
       position.current = anchor
+      setChapterEnds(chapterEnds)
+      // A "coming soon" page is not a place to come back to: the saved position stays on the
+      // last passage with text (Scroll mode never reports these pages at all).
+      if (!chapters.some((c) => c.slug === anchor.chapter && c.written)) return
       reportProgress({ chapterSlug: anchor.chapter, blockId: anchor.blockId, offset: anchor.offset, percent }, baseline.current)
       baseline.current = false
-      setChapterEnds(chapterEnds)
     },
-    [reportProgress, setChapterEnds],
+    [reportProgress, setChapterEnds, chapters],
   )
   const onPagedPosition = useCallback(
     (p: PagedPosition) => track(p.anchor, bookPercent(chapters, p.anchor.chapter, p.fraction), p.chapterEnds),

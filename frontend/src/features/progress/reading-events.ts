@@ -8,6 +8,7 @@ import type { ReadingEvent } from './types'
  *   open      once each time a chapter becomes the one being read
  *   page      active reading seconds of a chapter (tab visible), one event per flush with
  *             the seconds since the previous flush; skipped when 0
+ *             (an unwritten "coming soon" chapter is never opened: see `leave`)
  *   complete  once per chapter per visit, when the end of a chapter is reached that was
  *             opened in this visit and is fully readable (not locked, not preview-gated,
  *             not an unwritten stub)
@@ -35,6 +36,11 @@ export interface ReadingEventsOptions {
 export interface ReadingEvents {
   /** The chapter being read. Calling it again for the same chapter only updates `readable`. */
   open(chapterSlug: string, readable: boolean): void
+  /**
+   * Nothing is being read (an unwritten chapter is on screen): the time read so far is
+   * reported and the clock stops until the next `open`.
+   */
+  leave(): void
   /** Chapters whose end is in front of the reader right now (empty when none). */
   setEnds(chapterSlugs: readonly string[]): void
   setVisible(visible: boolean): void
@@ -151,6 +157,12 @@ export function createReadingEvents({
       }
       checkComplete()
       flushIfLarge()
+    },
+    leave() {
+      if (disposed || current === null) return
+      accrue()
+      reportSeconds(true)
+      current = null
     },
     setEnds(chapterSlugs) {
       if (disposed) return

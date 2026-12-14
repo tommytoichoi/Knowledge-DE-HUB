@@ -180,6 +180,9 @@ Migration `00006` thêm hai bảng; module backend là `internal/modules/reading
   đổi cỡ chữ, cửa sổ hay chế độ Pages ⇄ Scroll. `offset` và `seconds` phải là số nguyên; field lạ bị `400`.
 - **Lưu:** chỉ learner. Reader chờ 2 giây sau lần đổi vị trí cuối rồi mới `PUT`, bỏ qua vị trí trùng,
   và gửi nốt khi tab bị ẩn/đóng. Chỉ mở sách mà chưa lật trang thì chưa lưu gì.
+- **Chương chưa viết ("coming soon") không được ghi nhận:** không lưu vị trí (nên "Continue reading"
+  luôn mở lại đoạn có chữ cuối cùng), không tính vào percent, không phát sự kiện và không cộng giây đọc.
+  Áp dụng như nhau cho Pages và Scroll.
 - **Đọc tiếp:** lần tải đầu của `/books/{slug}` mở đúng đoạn đã lưu nếu URL không có `?chapter=`
   hoặc `?chapter=` trùng chương đã lưu; `?chapter=` khác thì mở đầu chương đó.
 - **Percent:** một công thức cho cả hai chế độ — mỗi chương *đã viết* tính ngang nhau, chương chưa viết

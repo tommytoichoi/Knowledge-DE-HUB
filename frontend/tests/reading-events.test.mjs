@@ -76,6 +76,20 @@ test('seconds belong to the chapter they were read in; leaving and returning ope
   assert.deepEqual(kinds(), ['open:intro:0', 'page:intro:12', 'open:joins:0', 'page:joins:5', 'open:intro:0', 'page:intro:12'])
 })
 
+test('an unwritten chapter is not reading: leave reports the time so far and stops the clock', () => {
+  const { events, clock, kinds } = tracker()
+  events.leave() // nothing open yet: no effect
+  events.open('intro', true)
+  clock.advance(12_000)
+  events.leave() // a "coming soon" page came on screen
+  clock.advance(40_000) // looked at it for 40 s: counts for nobody
+  events.leave()
+  events.open('intro', true) // back to the text: a new open
+  clock.advance(5_000)
+  events.flush('hide')
+  assert.deepEqual(kinds(), ['open:intro:0', 'page:intro:12', 'open:intro:0', 'page:intro:5'])
+})
+
 test('partial seconds carry over to the next flush and a flush with 0 seconds sends no page event', () => {
   const { events, clock, batches, kinds } = tracker({ intervalMs: 1_500 })
   events.open('intro', true)

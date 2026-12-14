@@ -9,10 +9,12 @@ import { createReadingEvents, type ReadingEvents } from './reading-events'
  * What counts as an event and when batches leave is decided in reading-events.ts; this
  * hook feeds it the chapter being read, the tab visibility and the transport.
  *
+ * @param chapterSlug the chapter being read, or null while an unwritten chapter is on screen
+ *                    (a "coming soon" page is not reading: no events, no reading time)
  * @param readable the chapter can be read to its end (written, not locked, no preview gate)
  * @returns `setEnds(chapters)`: chapters whose end is in front of the reader right now
  */
-export function useReadingEvents(bookSlug: string, chapterSlug: string, readable: boolean) {
+export function useReadingEvents(bookSlug: string, chapterSlug: string | null, readable: boolean) {
   const { user, initializing } = useAuth()
   const enabled = !initializing && user?.role !== 'admin'
   const enabledRef = useRef(enabled)
@@ -64,7 +66,9 @@ export function useReadingEvents(bookSlug: string, chapterSlug: string, readable
   }, [enabled, getTracker])
 
   useEffect(() => {
-    if (enabled) getTracker().open(chapterSlug, readable)
+    if (!enabled) return
+    if (chapterSlug === null) tracker.current?.leave()
+    else getTracker().open(chapterSlug, readable)
   }, [enabled, getTracker, chapterSlug, readable])
 
   const setEnds = useCallback(
