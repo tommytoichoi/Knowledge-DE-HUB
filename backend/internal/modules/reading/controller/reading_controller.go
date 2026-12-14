@@ -1,4 +1,4 @@
-// Package controller serves the reading progress, bookmark, reading settings and reading event endpoints.
+// Package controller serves the reading progress, bookmark, reading settings, annotation and reading event endpoints.
 package controller
 
 import (
@@ -27,6 +27,10 @@ func (c *ReadingController) RegisterMe(r chi.Router) {
 	r.Delete("/books/{slug}/bookmark", c.DeleteBookmark)
 	r.Get("/settings", c.GetSettings)
 	r.Put("/settings", c.SaveSettings)
+	r.Get("/annotations", c.ListAnnotations)
+	r.Post("/annotations", c.CreateAnnotation)
+	r.Patch("/annotations/{id}", c.UpdateAnnotation)
+	r.Delete("/annotations/{id}", c.DeleteAnnotation)
 }
 
 // ListProgress handles GET /api/v1/me/progress.
@@ -130,6 +134,63 @@ func (c *ReadingController) SaveSettings(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writePrivate(w, out)
+}
+
+// ListAnnotations handles GET /api/v1/me/annotations?book={slug}.
+func (c *ReadingController) ListAnnotations(w http.ResponseWriter, r *http.Request) {
+	// r.URL.Query() parses the part after "?"; Get returns "" when the key is absent.
+	book := r.URL.Query().Get("book")
+	if book == "" {
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "query parameter \"book\" is required")
+		return
+	}
+	out, err := c.service.ListAnnotations(r.Context(), userID(r), book)
+	if err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	writePrivate(w, out)
+}
+
+// CreateAnnotation handles POST /api/v1/me/annotations. It answers 201 Created:
+// unlike PUT, every successful POST makes a new record.
+func (c *ReadingController) CreateAnnotation(w http.ResponseWriter, r *http.Request) {
+	var in dto.CreateAnnotationRequest
+	if err := httpx.ReadJSON(w, r, &in); err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	out, err := c.service.CreateAnnotation(r.Context(), userID(r), in)
+	if err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "private, no-store")
+	httpx.WriteJSON(w, http.StatusCreated, out)
+}
+
+// UpdateAnnotation handles PATCH /api/v1/me/annotations/{id}.
+func (c *ReadingController) UpdateAnnotation(w http.ResponseWriter, r *http.Request) {
+	var in dto.UpdateAnnotationRequest
+	if err := httpx.ReadJSON(w, r, &in); err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	out, err := c.service.UpdateAnnotation(r.Context(), userID(r), chi.URLParam(r, "id"), in)
+	if err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	writePrivate(w, out)
+}
+
+// DeleteAnnotation handles DELETE /api/v1/me/annotations/{id}.
+func (c *ReadingController) DeleteAnnotation(w http.ResponseWriter, r *http.Request) {
+	if err := c.service.DeleteAnnotation(r.Context(), userID(r), chi.URLParam(r, "id")); err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // RecordEvents handles POST /api/v1/events for guests and learners. The app puts

@@ -86,7 +86,7 @@ function innerCuts(b: MeasuredBlock, originY: number, scale: number): number[] {
 }
 
 /** Character offset of the first character below `clientY` inside an element. */
-function charOffsetAt(el: HTMLElement, clientY: number): number {
+export function charOffsetAt(el: HTMLElement, clientY: number): number {
   const range = document.createRange()
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
   let chars = 0

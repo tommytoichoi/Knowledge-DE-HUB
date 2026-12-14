@@ -1,4 +1,4 @@
-// Package impl stores reading progress, bookmarks, reading settings and reading events using sqlc and pgx.
+// Package impl stores reading progress, bookmarks, reading settings, annotations and reading events using sqlc and pgx.
 package impl
 
 import (
@@ -148,6 +148,106 @@ func (r *ReadingRepositoryImpl) SaveSettings(ctx context.Context, userID string,
 		Theme: row.Theme, Font: row.Font, FontSize: row.FontSize, LineHeight: row.LineHeight,
 		Margins: row.Margins, Layout: row.Layout, UpdatedAt: row.UpdatedAt.Time,
 	}, nil
+}
+
+// annotationEntity maps a database row to the domain type. sqlc generates one row
+// struct per query (ListAnnotationsRow, InsertAnnotationRow, UpdateAnnotationRow).
+// They have exactly the same fields, and Go lets one such struct be converted to
+// another with T(value), so this single function serves all three queries.
+func annotationEntity(row dbgen.ListAnnotationsRow) entity.Annotation {
+	return entity.Annotation{
+		ID: postgres.UUIDString(row.ID), BookSlug: row.BookSlug,
+		ChapterSlug: row.ChapterSlug, ChapterTitle: row.ChapterTitle,
+		StartBlockID: row.StartBlockID, StartOffset: row.StartOffset,
+		EndBlockID: row.EndBlockID, EndOffset: row.EndOffset,
+		Quote: row.Quote, Color: row.Color, Note: row.Note,
+		CreatedAt: row.CreatedAt.Time, UpdatedAt: row.UpdatedAt.Time,
+	}
+}
+
+func (r *ReadingRepositoryImpl) ListAnnotations(ctx context.Context, userID, bookSlug string) ([]entity.Annotation, error) {
+	id, err := postgres.UUID(userID)
+	if err != nil {
+		return nil, postgres.WrapError("parse user id", err)
+	}
+	// An empty list could mean "no annotations" or "no such book": ask which.
+	published, err := r.queries.PublishedBookExists(ctx, bookSlug)
+	if err != nil {
+		return nil, postgres.WrapError("find published book", err)
+	}
+	if !published {
+		return nil, apperr.ErrNotFound
+	}
+	rows, err := r.queries.ListAnnotations(ctx, dbgen.ListAnnotationsParams{UserID: id, BookSlug: bookSlug})
+	if err != nil {
+		return nil, postgres.WrapError("list annotations", err)
+	}
+	out := make([]entity.Annotation, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, annotationEntity(row))
+	}
+	return out, nil
+}
+
+func (r *ReadingRepositoryImpl) CountAnnotations(ctx context.Context, userID, bookSlug string) (int64, error) {
+	id, err := postgres.UUID(userID)
+	if err != nil {
+		return 0, postgres.WrapError("parse user id", err)
+	}
+	n, err := r.queries.CountAnnotationsInBook(ctx, dbgen.CountAnnotationsInBookParams{UserID: id, BookSlug: bookSlug})
+	return n, postgres.WrapError("count annotations", err)
+}
+
+func (r *ReadingRepositoryImpl) CreateAnnotation(ctx context.Context, userID string, a entity.Annotation) (entity.Annotation, error) {
+	id, err := postgres.UUID(userID)
+	if err != nil {
+		return entity.Annotation{}, postgres.WrapError("parse user id", err)
+	}
+	row, err := r.queries.InsertAnnotation(ctx, dbgen.InsertAnnotationParams{
+		UserID: id, BookSlug: a.BookSlug, ChapterSlug: a.ChapterSlug,
+		StartBlockID: a.StartBlockID, StartOffset: a.StartOffset,
+		EndBlockID: a.EndBlockID, EndOffset: a.EndOffset,
+		Quote: a.Quote, Color: a.Color, Note: a.Note,
+	})
+	// As in SaveProgress: no row means the target is not published.
+	if err != nil {
+		return entity.Annotation{}, postgres.WrapError("create annotation", err)
+	}
+	return annotationEntity(dbgen.ListAnnotationsRow(row)), nil
+}
+
+func (r *ReadingRepositoryImpl) UpdateAnnotation(ctx context.Context, params repository.UpdateAnnotationParams) (entity.Annotation, error) {
+	userID, err := postgres.UUID(params.UserID)
+	if err != nil {
+		return entity.Annotation{}, postgres.WrapError("parse user id", err)
+	}
+	// The annotation id comes from the URL. Text that is not a UUID cannot be the id
+	// of anything, so it is "not found" and not a server error.
+	id, err := postgres.UUID(params.ID)
+	if err != nil {
+		return entity.Annotation{}, apperr.ErrNotFound
+	}
+	row, err := r.queries.UpdateAnnotation(ctx, dbgen.UpdateAnnotationParams{
+		ID: id, UserID: userID, Color: params.Color, Note: params.Note,
+	})
+	if err != nil {
+		return entity.Annotation{}, postgres.WrapError("update annotation", err)
+	}
+	return annotationEntity(dbgen.ListAnnotationsRow(row)), nil
+}
+
+func (r *ReadingRepositoryImpl) DeleteAnnotation(ctx context.Context, userID, annotationID string) error {
+	owner, err := postgres.UUID(userID)
+	if err != nil {
+		return postgres.WrapError("parse user id", err)
+	}
+	id, err := postgres.UUID(annotationID)
+	if err != nil {
+		return apperr.ErrNotFound
+	}
+	// No row deleted = pgx.ErrNoRows, which WrapError turns into apperr.ErrNotFound.
+	_, err = r.queries.DeleteAnnotation(ctx, dbgen.DeleteAnnotationParams{ID: id, UserID: owner})
+	return postgres.WrapError("delete annotation", err)
 }
 
 func (r *ReadingRepositoryImpl) InsertEvents(ctx context.Context, batch entity.EventBatch) error {

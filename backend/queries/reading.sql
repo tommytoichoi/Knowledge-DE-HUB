@@ -120,3 +120,73 @@ ON CONFLICT (user_id) DO UPDATE SET theme = EXCLUDED.theme, font = EXCLUDED.font
   font_size = EXCLUDED.font_size, line_height = EXCLUDED.line_height,
   margins = EXCLUDED.margins, layout = EXCLUDED.layout
 RETURNING theme, font, font_size, line_height::float8 AS line_height, margins, layout, updated_at;
+
+-- Highlights and notes (RDR-04).
+
+-- Tells "this book has no annotations" (an empty list) apart from "no such book".
+-- name: PublishedBookExists :one
+SELECT EXISTS (SELECT 1 FROM published_books WHERE slug = $1);
+
+-- Only annotations whose chapter is published right now, oldest first.
+-- name: ListAnnotations :many
+SELECT a.id, b.slug AS book_slug, c.slug AS chapter_slug, c.title AS chapter_title,
+       a.start_block_id, a.start_offset, a.end_block_id, a.end_offset,
+       a.quote, a.color, a.note, a.created_at, a.updated_at
+FROM annotations a
+JOIN published_books b ON b.id = a.book_id
+JOIN published_chapters c ON c.id = a.chapter_id AND c.book_id = a.book_id
+WHERE a.user_id = sqlc.arg(user_id) AND b.slug = sqlc.arg(book_slug)
+ORDER BY a.created_at, a.id;
+
+-- Counts every annotation of the learner in the book, hidden chapters included:
+-- the limit is about how much one account may store.
+-- name: CountAnnotationsInBook :one
+SELECT count(*)
+FROM annotations a
+JOIN published_books b ON b.id = a.book_id
+WHERE a.user_id = sqlc.arg(user_id) AND b.slug = sqlc.arg(book_slug);
+
+-- Same shape as UpsertBookmark: resolve the slugs and write in one statement.
+-- No published target = no row returned.
+-- name: InsertAnnotation :one
+WITH target AS (
+  SELECT b.id AS book_id, c.id AS chapter_id, b.slug AS book_slug,
+         c.slug AS chapter_slug, c.title AS chapter_title
+  FROM published_books b
+  JOIN published_chapters c ON c.book_id = b.id
+  WHERE b.slug = sqlc.arg(book_slug) AND c.slug = sqlc.arg(chapter_slug)
+), saved AS (
+  INSERT INTO annotations (user_id, book_id, chapter_id, start_block_id, start_offset,
+                           end_block_id, end_offset, quote, color, note)
+  SELECT sqlc.arg(user_id)::uuid, t.book_id, t.chapter_id,
+         sqlc.arg(start_block_id)::text, sqlc.arg(start_offset)::integer,
+         sqlc.arg(end_block_id)::text, sqlc.arg(end_offset)::integer,
+         sqlc.arg(quote)::text, sqlc.arg(color)::text, sqlc.arg(note)::text
+  FROM target t
+  RETURNING id, start_block_id, start_offset, end_block_id, end_offset, quote, color, note, created_at, updated_at
+)
+SELECT s.id, t.book_slug, t.chapter_slug, t.chapter_title,
+       s.start_block_id, s.start_offset, s.end_block_id, s.end_offset,
+       s.quote, s.color, s.note, s.created_at, s.updated_at
+FROM saved s CROSS JOIN target t;
+
+-- sqlc.narg marks a nullable argument: NULL means "leave this column as it is",
+-- which COALESCE turns into the current value. The row must be the learner's own
+-- and sit in a chapter that is published right now; otherwise nothing is updated
+-- and no row comes back.
+-- name: UpdateAnnotation :one
+UPDATE annotations a
+SET color = COALESCE(sqlc.narg(color), a.color),
+    note  = COALESCE(sqlc.narg(note), a.note)
+FROM published_books b, published_chapters c
+WHERE a.id = sqlc.arg(id) AND a.user_id = sqlc.arg(user_id)
+  AND b.id = a.book_id AND c.id = a.chapter_id AND c.book_id = a.book_id
+RETURNING a.id, b.slug AS book_slug, c.slug AS chapter_slug, c.title AS chapter_title,
+          a.start_block_id, a.start_offset, a.end_block_id, a.end_offset,
+          a.quote, a.color, a.note, a.created_at, a.updated_at;
+
+-- The id comes back only when a row of this learner was removed.
+-- name: DeleteAnnotation :one
+DELETE FROM annotations
+WHERE id = sqlc.arg(id) AND user_id = sqlc.arg(user_id)
+RETURNING id;

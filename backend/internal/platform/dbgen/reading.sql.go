@@ -11,6 +11,46 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countAnnotationsInBook = `-- name: CountAnnotationsInBook :one
+SELECT count(*)
+FROM annotations a
+JOIN published_books b ON b.id = a.book_id
+WHERE a.user_id = $1 AND b.slug = $2
+`
+
+type CountAnnotationsInBookParams struct {
+	UserID   pgtype.UUID
+	BookSlug string
+}
+
+// Counts every annotation of the learner in the book, hidden chapters included:
+// the limit is about how much one account may store.
+func (q *Queries) CountAnnotationsInBook(ctx context.Context, arg CountAnnotationsInBookParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countAnnotationsInBook, arg.UserID, arg.BookSlug)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const deleteAnnotation = `-- name: DeleteAnnotation :one
+DELETE FROM annotations
+WHERE id = $1 AND user_id = $2
+RETURNING id
+`
+
+type DeleteAnnotationParams struct {
+	ID     pgtype.UUID
+	UserID pgtype.UUID
+}
+
+// The id comes back only when a row of this learner was removed.
+func (q *Queries) DeleteAnnotation(ctx context.Context, arg DeleteAnnotationParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, deleteAnnotation, arg.ID, arg.UserID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const deleteBookmark = `-- name: DeleteBookmark :one
 WITH target AS (
   SELECT id FROM published_books WHERE slug = $1
@@ -122,6 +162,92 @@ func (q *Queries) GetReadingSettings(ctx context.Context, userID pgtype.UUID) (G
 	return i, err
 }
 
+const insertAnnotation = `-- name: InsertAnnotation :one
+WITH target AS (
+  SELECT b.id AS book_id, c.id AS chapter_id, b.slug AS book_slug,
+         c.slug AS chapter_slug, c.title AS chapter_title
+  FROM published_books b
+  JOIN published_chapters c ON c.book_id = b.id
+  WHERE b.slug = $1 AND c.slug = $2
+), saved AS (
+  INSERT INTO annotations (user_id, book_id, chapter_id, start_block_id, start_offset,
+                           end_block_id, end_offset, quote, color, note)
+  SELECT $3::uuid, t.book_id, t.chapter_id,
+         $4::text, $5::integer,
+         $6::text, $7::integer,
+         $8::text, $9::text, $10::text
+  FROM target t
+  RETURNING id, start_block_id, start_offset, end_block_id, end_offset, quote, color, note, created_at, updated_at
+)
+SELECT s.id, t.book_slug, t.chapter_slug, t.chapter_title,
+       s.start_block_id, s.start_offset, s.end_block_id, s.end_offset,
+       s.quote, s.color, s.note, s.created_at, s.updated_at
+FROM saved s CROSS JOIN target t
+`
+
+type InsertAnnotationParams struct {
+	BookSlug     string
+	ChapterSlug  string
+	UserID       pgtype.UUID
+	StartBlockID string
+	StartOffset  int32
+	EndBlockID   string
+	EndOffset    int32
+	Quote        string
+	Color        string
+	Note         string
+}
+
+type InsertAnnotationRow struct {
+	ID           pgtype.UUID
+	BookSlug     string
+	ChapterSlug  string
+	ChapterTitle string
+	StartBlockID string
+	StartOffset  int32
+	EndBlockID   string
+	EndOffset    int32
+	Quote        string
+	Color        string
+	Note         string
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+// Same shape as UpsertBookmark: resolve the slugs and write in one statement.
+// No published target = no row returned.
+func (q *Queries) InsertAnnotation(ctx context.Context, arg InsertAnnotationParams) (InsertAnnotationRow, error) {
+	row := q.db.QueryRow(ctx, insertAnnotation,
+		arg.BookSlug,
+		arg.ChapterSlug,
+		arg.UserID,
+		arg.StartBlockID,
+		arg.StartOffset,
+		arg.EndBlockID,
+		arg.EndOffset,
+		arg.Quote,
+		arg.Color,
+		arg.Note,
+	)
+	var i InsertAnnotationRow
+	err := row.Scan(
+		&i.ID,
+		&i.BookSlug,
+		&i.ChapterSlug,
+		&i.ChapterTitle,
+		&i.StartBlockID,
+		&i.StartOffset,
+		&i.EndBlockID,
+		&i.EndOffset,
+		&i.Quote,
+		&i.Color,
+		&i.Note,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const insertReadingEvents = `-- name: InsertReadingEvents :exec
 WITH e AS (
   SELECT unnest($3::text[])    AS book_slug,
@@ -162,6 +288,73 @@ func (q *Queries) InsertReadingEvents(ctx context.Context, arg InsertReadingEven
 		arg.Seconds,
 	)
 	return err
+}
+
+const listAnnotations = `-- name: ListAnnotations :many
+SELECT a.id, b.slug AS book_slug, c.slug AS chapter_slug, c.title AS chapter_title,
+       a.start_block_id, a.start_offset, a.end_block_id, a.end_offset,
+       a.quote, a.color, a.note, a.created_at, a.updated_at
+FROM annotations a
+JOIN published_books b ON b.id = a.book_id
+JOIN published_chapters c ON c.id = a.chapter_id AND c.book_id = a.book_id
+WHERE a.user_id = $1 AND b.slug = $2
+ORDER BY a.created_at, a.id
+`
+
+type ListAnnotationsParams struct {
+	UserID   pgtype.UUID
+	BookSlug string
+}
+
+type ListAnnotationsRow struct {
+	ID           pgtype.UUID
+	BookSlug     string
+	ChapterSlug  string
+	ChapterTitle string
+	StartBlockID string
+	StartOffset  int32
+	EndBlockID   string
+	EndOffset    int32
+	Quote        string
+	Color        string
+	Note         string
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+// Only annotations whose chapter is published right now, oldest first.
+func (q *Queries) ListAnnotations(ctx context.Context, arg ListAnnotationsParams) ([]ListAnnotationsRow, error) {
+	rows, err := q.db.Query(ctx, listAnnotations, arg.UserID, arg.BookSlug)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAnnotationsRow{}
+	for rows.Next() {
+		var i ListAnnotationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.BookSlug,
+			&i.ChapterSlug,
+			&i.ChapterTitle,
+			&i.StartBlockID,
+			&i.StartOffset,
+			&i.EndBlockID,
+			&i.EndOffset,
+			&i.Quote,
+			&i.Color,
+			&i.Note,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listReadingProgress = `-- name: ListReadingProgress :many
@@ -216,6 +409,85 @@ func (q *Queries) ListReadingProgress(ctx context.Context, userID pgtype.UUID) (
 		return nil, err
 	}
 	return items, nil
+}
+
+const publishedBookExists = `-- name: PublishedBookExists :one
+
+SELECT EXISTS (SELECT 1 FROM published_books WHERE slug = $1)
+`
+
+// Highlights and notes (RDR-04).
+// Tells "this book has no annotations" (an empty list) apart from "no such book".
+func (q *Queries) PublishedBookExists(ctx context.Context, slug string) (bool, error) {
+	row := q.db.QueryRow(ctx, publishedBookExists, slug)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const updateAnnotation = `-- name: UpdateAnnotation :one
+UPDATE annotations a
+SET color = COALESCE($1, a.color),
+    note  = COALESCE($2, a.note)
+FROM published_books b, published_chapters c
+WHERE a.id = $3 AND a.user_id = $4
+  AND b.id = a.book_id AND c.id = a.chapter_id AND c.book_id = a.book_id
+RETURNING a.id, b.slug AS book_slug, c.slug AS chapter_slug, c.title AS chapter_title,
+          a.start_block_id, a.start_offset, a.end_block_id, a.end_offset,
+          a.quote, a.color, a.note, a.created_at, a.updated_at
+`
+
+type UpdateAnnotationParams struct {
+	Color  *string
+	Note   *string
+	ID     pgtype.UUID
+	UserID pgtype.UUID
+}
+
+type UpdateAnnotationRow struct {
+	ID           pgtype.UUID
+	BookSlug     string
+	ChapterSlug  string
+	ChapterTitle string
+	StartBlockID string
+	StartOffset  int32
+	EndBlockID   string
+	EndOffset    int32
+	Quote        string
+	Color        string
+	Note         string
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+// sqlc.narg marks a nullable argument: NULL means "leave this column as it is",
+// which COALESCE turns into the current value. The row must be the learner's own
+// and sit in a chapter that is published right now; otherwise nothing is updated
+// and no row comes back.
+func (q *Queries) UpdateAnnotation(ctx context.Context, arg UpdateAnnotationParams) (UpdateAnnotationRow, error) {
+	row := q.db.QueryRow(ctx, updateAnnotation,
+		arg.Color,
+		arg.Note,
+		arg.ID,
+		arg.UserID,
+	)
+	var i UpdateAnnotationRow
+	err := row.Scan(
+		&i.ID,
+		&i.BookSlug,
+		&i.ChapterSlug,
+		&i.ChapterTitle,
+		&i.StartBlockID,
+		&i.StartOffset,
+		&i.EndBlockID,
+		&i.EndOffset,
+		&i.Quote,
+		&i.Color,
+		&i.Note,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const upsertBookmark = `-- name: UpsertBookmark :one

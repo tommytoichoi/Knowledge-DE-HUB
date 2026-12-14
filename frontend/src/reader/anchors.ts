@@ -86,7 +86,9 @@ export function chapterFractionInView(pages: Page[], visible: readonly number[],
 
 /**
  * Anchor for a DOM point inside a rendered block (e.g. a text selection on a page).
- * Seam for highlights (RDR-04): every block element carries `data-block`, on pages too.
+ * Used by highlights (RDR-04): every block element carries `data-block`, on pages too.
+ * The offset counts the characters of the block's text before the point, whether the point
+ * is in a text node or between two child nodes of an element (as selections often are).
  */
 export function domPointToAnchor(node: Node, offset: number): ContentAnchor | null {
   const el = (node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement)?.closest<HTMLElement>(
@@ -94,13 +96,15 @@ export function domPointToAnchor(node: Node, offset: number): ContentAnchor | nu
   )
   const id = el?.dataset.block
   if (!el || !id) return null
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
-  let chars = 0
-  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
-    if (t === node) return { chapter: id.slice(0, id.lastIndexOf(':')), blockId: id, offset: chars + offset }
-    chars += t.textContent?.length ?? 0
+  const before = document.createRange()
+  before.selectNodeContents(el)
+  try {
+    before.setEnd(node, offset)
+  } catch {
+    return { chapter: id.slice(0, id.lastIndexOf(':')), blockId: id, offset: 0 }
   }
-  return { chapter: id.slice(0, id.lastIndexOf(':')), blockId: id, offset: 0 }
+  // Range#toString is the text of the text nodes in the range: the same count as textContent
+  return { chapter: id.slice(0, id.lastIndexOf(':')), blockId: id, offset: before.toString().length }
 }
 
 // ── Views: what is on screen ────────────────────────────────────────────

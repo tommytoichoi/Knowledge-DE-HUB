@@ -3,6 +3,12 @@ import { getRouteApi, Link } from '@tanstack/react-router'
 import { ArrowLeft, ArrowRight, BookOpen, FilePlus2, LockKeyhole, PanelLeftClose, PanelLeftOpen, ScrollText, X } from 'lucide-react'
 import { AccountMenu } from '@/components/account-menu'
 import { ApiStatus } from '@/components/api-status'
+import { AnnotationLayer } from '@/features/annotations/annotation-layer'
+import { readChapterText } from '@/features/annotations/dom'
+import { NotesButton } from '@/features/annotations/notes-panel'
+import { useReaderAnnotations } from '@/features/annotations/queries'
+import { mergeResolved, NOTHING_RESOLVED, type Resolved } from '@/features/annotations/text-range'
+import type { ChapterText, ReaderAnnotations } from '@/features/annotations/types'
 import { useReaderBookmark } from '@/features/bookmark/queries'
 import { ScrollBookmark, ScrollBookmarkMark, type ScrollJump } from '@/features/bookmark/scroll-bookmark'
 import type { Chapter, Note, ReaderBook as ShelfBook } from '@/features/content/types'
@@ -22,7 +28,7 @@ import { PagedReader } from '@/reader/paged-reader'
 import { pad2 } from '@/reader/prose'
 import { ReaderSettingsButton } from '@/reader/reader-settings-panel'
 import { FONT_STACK, isDarkTheme, MARGIN_PX, useReadingSettings, type ReaderTheme } from '@/reader/reading-settings'
-import type { ContentAnchor, PagedPosition, ScrollPosition } from '@/reader/types'
+import type { ContentAnchor, PagedPosition, PassageJump, ScrollPosition } from '@/reader/types'
 import { useMediaQuery } from '@/reader/use-media-query'
 import { useScrollPosition } from '@/reader/use-scroll-position'
 
@@ -156,14 +162,27 @@ function BookReader({ book, saved }: { book: ShelfBook; saved: ProgressItem | nu
     // An unwritten chapter is refused by the ribbon itself (it is not a place to mark).
     bookmark?.place(here && here.chapter === chapter.slug ? here : chapterStart(chapter.slug))
   }
-  const goToMark = () => {
-    const anchor = bookmark?.anchor
-    if (!anchor) return
+  /** Scroll mode: show a passage, opening its chapter first when it is another one. */
+  const scrollTo = (anchor: ContentAnchor) => {
     if (anchor.chapter === chapter.slug) setScrollJump((j) => ({ anchor, id: (j?.id ?? 0) + 1 }))
     else {
       pendingJump.current = anchor
       void navigate({ search: { chapter: anchor.chapter }, resetScroll: false })
     }
+  }
+  const goToMark = () => {
+    if (bookmark?.anchor) scrollTo(bookmark.anchor)
+  }
+
+  // Highlights & notes (RDR-04). The layout on screen draws them and reports where each one
+  // is in the text now; the notes panel in the top bar lists them and jumps to them.
+  const annotations = useReaderAnnotations(book, chapter.slug)
+  const [resolved, setResolved] = useState<Resolved>(NOTHING_RESOLVED)
+  const onResolved = useCallback((next: Resolved) => setResolved((before) => mergeResolved(before, next)), [])
+  const [pagedJump, setPagedJump] = useState<PassageJump | null>(null)
+  const goToHighlight = (anchor: ContentAnchor) => {
+    if (paged) setPagedJump((j) => ({ anchor, id: (j?.id ?? 0) + 1 }))
+    else scrollTo(anchor)
   }
   // The text column of a written chapter has these side margins; other cards have 24px or more.
   const hasText = chapter.written && (!chapter.access?.locked || chapter.access.preview)
@@ -224,6 +243,7 @@ function BookReader({ book, saved }: { book: ShelfBook; saved: ProgressItem | nu
                 </button>
               ))}
             </div>
+            {annotations && <NotesButton annotations={annotations} chapters={chapters} resolved={resolved} onGo={goToHighlight} />}
             <ReaderSettingsButton />
             <AccountMenu />
           </div>
@@ -265,6 +285,9 @@ function BookReader({ book, saved }: { book: ShelfBook; saved: ProgressItem | nu
             initialAnchor={position.current}
             onPositionChange={onPagedPosition}
             bookmark={bookmark}
+            annotations={annotations}
+            onAnnotationsResolved={onResolved}
+            jump={pagedJump}
             typography={typography}
             margins={settings.margins}
             reducedMotion={reducedMotion}
@@ -281,6 +304,7 @@ function BookReader({ book, saved }: { book: ShelfBook; saved: ProgressItem | nu
                 initialAnchor={pendingJump.current?.chapter === chapter.slug ? pendingJump.current : position.current}
                 onPosition={onScrollPosition}
                 mark={bookmark?.anchor ?? null} jump={scrollJump} reducedMotion={reducedMotion} onMarkOnScreen={setMarkOnScreen}
+                annotations={annotations} onResolved={onResolved}
               />
             </div>
             <ChapterPager book={book} index={index} />
@@ -416,6 +440,9 @@ interface ScrollMarkProps {
   jump: ScrollJump | null
   reducedMotion: boolean
   onMarkOnScreen: (onScreen: boolean) => void
+  /** Highlights & notes; null for an admin. */
+  annotations: ReaderAnnotations | null
+  onResolved: (resolved: Resolved) => void
 }
 
 function ScrollChapter({ book, chapter, index, margins, initialAnchor, onPosition, ...markProps }: {
@@ -435,16 +462,23 @@ function ScrollChapter({ book, chapter, index, margins, initialAnchor, onPositio
 }
 
 /** The chapter text of scroll mode. Mounted once per chapter, when its text is there. */
-function ScrollFlow({ slug, index, note, initialAnchor, onPosition, mark, jump, reducedMotion, onMarkOnScreen }: {
+function ScrollFlow({ slug, index, note, initialAnchor, onPosition, mark, jump, reducedMotion, onMarkOnScreen, annotations, onResolved }: {
   slug: string; index: number; note: Note
   initialAnchor: ContentAnchor | null; onPosition: (position: ScrollPosition) => void
 } & ScrollMarkProps) {
   const flow = useRef<HTMLDivElement | null>(null)
   const setFlow = useCallback((el: HTMLDivElement | null) => { flow.current = el }, [])
   useScrollPosition(flow, slug, initialAnchor, onPosition)
-  // The box around the text column also carries the bookmark's marker, in the margin beside its block.
+  const getFlow = useCallback(() => flow.current, [])
+  const readTexts = useCallback(() => {
+    const text = flow.current ? readChapterText(flow.current) : null
+    return new Map<string, ChapterText>(text ? [[text.chapter, text]] : [])
+  }, [])
+  // The box around the text column also carries the bookmark's marker, in the margin beside its
+  // block, and the highlight layer (a sibling of the text, never inside it).
   return <div className="relative">
     <ChapterFlow slug={slug} index={index} note={note} flowRef={setFlow} className="mx-auto max-w-[72ch]" />
+    {annotations && <AnnotationLayer annotations={annotations} getRoot={getFlow} readTexts={readTexts} layoutKey={note.body} onResolved={onResolved} noticeClassName="fixed inset-x-0 bottom-14 z-40 text-center" />}
     <ScrollBookmarkMark flowRef={flow} anchor={mark?.chapter === slug ? mark : null} jump={jump} reducedMotion={reducedMotion} onScreenChange={onMarkOnScreen} />
   </div>
 }

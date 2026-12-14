@@ -26,8 +26,12 @@ import {
 import { PageFace, type BookMeta } from './page-face'
 import type { ReaderMargins } from './reading-settings'
 import { mergeSourceRanges } from './source-ranges'
-import type { ContentAnchor, PagedPosition, PageGeometry, VisiblePageSource } from './types'
+import type { ContentAnchor, PagedPosition, PageGeometry, PassageJump, VisiblePageSource } from './types'
 import { computeGeometry, useBookPages } from './use-book-pages'
+import { AnnotationLayer } from '@/features/annotations/annotation-layer'
+import { readChapterText } from '@/features/annotations/dom'
+import type { Resolved } from '@/features/annotations/text-range'
+import type { ChapterText, ReaderAnnotations } from '@/features/annotations/types'
 import { PagedBookmark } from '@/features/bookmark/paged-bookmark'
 import type { ReaderBookmark } from '@/features/bookmark/types'
 import type { ReaderBook as ShelfBook, Note } from '@/features/content/types'
@@ -41,6 +45,12 @@ interface Props {
   onPositionChange?: (position: PagedPosition) => void
   /** The bookmark ribbon (RDR-03). Left out (admin preview): no ribbon, nothing else changes. */
   bookmark?: ReaderBookmark | null
+  /** Highlights & notes (RDR-04). Left out (admin preview): nothing is drawn or listened to. */
+  annotations?: ReaderAnnotations | null
+  /** Where each highlight is in the text now, for the notes panel. */
+  onAnnotationsResolved?: (resolved: Resolved) => void
+  /** Flip to this passage (notes panel). A jump that was already there when the reader mounted is not played. */
+  jump?: PassageJump | null
   chapterOffset?: number
   keyboardEnabled?: boolean
   notes: Record<string, Note>
@@ -65,6 +75,9 @@ export function PagedReader({
   initialAnchor,
   onPositionChange,
   bookmark,
+  annotations,
+  onAnnotationsResolved,
+  jump,
   chapter,
   onChapterInView,
   typography,
@@ -197,6 +210,25 @@ export function PagedReader({
     [pages, spread],
   )
 
+  const playedJump = useRef(jump?.id ?? 0)
+  useEffect(() => {
+    if (!jump || jump.id === playedJump.current || !pages.length) return
+    playedJump.current = jump.id
+    goToAnchor(jump.anchor)
+  }, [jump, pages.length, goToAnchor])
+
+  // Highlights: drawn on the open book, their text read from the measured chapters.
+  const bookBox = useRef<HTMLDivElement>(null)
+  const getBook = useCallback(() => bookBox.current?.querySelector<HTMLElement>('.reader-book') ?? null, [])
+  const readTexts = useCallback(() => {
+    const texts = new Map<string, ChapterText>()
+    for (const flow of stageRef.current?.querySelectorAll('.reader-measure > [data-chapter]') ?? []) {
+      const text = readChapterText(flow)
+      if (text) texts.set(text.chapter, text)
+    }
+    return texts
+  }, [])
+
   // Keyboard: ← → (and PageUp/PageDown, Home/End) anywhere outside form controls and dialogs.
   useEffect(() => {
     if (!keyboardEnabled) return
@@ -308,7 +340,7 @@ export function PagedReader({
       geometry={geometry}
       view={Math.min(view, maxView)}
       onSettle={onSettle}
-      onTurningChange={bookmark ? setTurning : undefined}
+      onTurningChange={bookmark || annotations ? setTurning : undefined}
       renderFace={renderFace}
       reducedMotion={reducedMotion}
       label={`${book.title}, ${vis.length > 1 ? 'pages' : 'page'} ${pageLabel} of ${pages.length}`}
@@ -325,20 +357,34 @@ export function PagedReader({
         {measurer}
         {ready ? (
           <div className="absolute inset-0 isolate flex items-center justify-center">
-            {bookmark ? (
-              // The ribbon is a sibling of the book, in a box of the book's size: the turning
-              // leaves never carry it and the book's pointer handlers never see it.
-              <div className="relative shrink-0">
+            {bookmark || annotations ? (
+              // The ribbon and the highlight layer are siblings of the book, in a box of the
+              // book's size: the turning leaves never carry them and the book's pointer
+              // handlers never see them.
+              <div ref={bookBox} className="relative shrink-0">
                 {flipBook}
-                <PagedBookmark
-                  bookmark={bookmark}
-                  pages={pages}
-                  view={Math.min(view, maxView)}
-                  front={frontPage(Math.min(view, maxView))}
-                  geometry={geometry}
-                  turning={turning}
-                  onGo={goToAnchor}
-                />
+                {annotations && (
+                  <AnnotationLayer
+                    annotations={annotations}
+                    getRoot={getBook}
+                    readTexts={readTexts}
+                    layoutKey={pages}
+                    paused={turning}
+                    onResolved={onAnnotationsResolved}
+                    noticeClassName="reader-ribbon-notice absolute inset-x-0 bottom-10 text-center"
+                  />
+                )}
+                {bookmark && (
+                  <PagedBookmark
+                    bookmark={bookmark}
+                    pages={pages}
+                    view={Math.min(view, maxView)}
+                    front={frontPage(Math.min(view, maxView))}
+                    geometry={geometry}
+                    turning={turning}
+                    onGo={goToAnchor}
+                  />
+                )}
               </div>
             ) : (
               flipBook

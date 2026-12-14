@@ -7,7 +7,8 @@ import (
 	readingimpl "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/reading/service/impl"
 )
 
-// NewReadingService wires reading progress (RDR-06), bookmarks (RDR-03), reading settings (RDR-05) and reading events (ANA-01).
+// NewReadingService wires reading progress (RDR-06), bookmarks (RDR-03), reading settings (RDR-05),
+// highlights and notes (RDR-04) and reading events (ANA-01).
 func NewReadingService(pool *pgxpool.Pool) service.ReadingService {
 	return readingimpl.NewReadingService(readingrepo.New(pool))
 }

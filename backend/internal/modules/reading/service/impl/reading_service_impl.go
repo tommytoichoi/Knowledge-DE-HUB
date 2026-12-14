@@ -25,6 +25,12 @@ const (
 	maxEventsPerBatch  = 50
 	maxSecondsPerEvent = 3600
 
+	// Limits of one highlight, the same as the CHECK constraints on annotations.
+	maxQuoteChars = 2000
+	maxNoteChars  = 2000
+	// How many highlights one learner may keep in one book.
+	maxAnnotationsPerBook = 1000
+
 	// The same limits as the reader UI and the CHECK constraints on reading_settings.
 	minFontSize, maxFontSize     = 14, 24
 	minLineHeight, maxLineHeight = 1.4, 2.0
@@ -36,6 +42,8 @@ var (
 	readerFonts   = []string{"serif", "sans", "mono"}
 	readerMargins = []string{"narrow", "normal", "wide"}
 	readerLayouts = []string{"pages", "scroll"}
+	// Same list as the CHECK constraint on annotations.color.
+	highlightColors = []string{"yellow", "green", "blue", "pink"}
 )
 
 // regexp.MustCompile panics on a bad pattern, so a typo is caught the moment the
@@ -233,6 +241,154 @@ func (s *ReadingServiceImpl) SaveSettings(ctx context.Context, userID string, in
 		return dto.Settings{}, err
 	}
 	return settingsDTO(saved), nil
+}
+
+func annotationDTO(a entity.Annotation) dto.Annotation {
+	return dto.Annotation{
+		ID: a.ID, BookSlug: a.BookSlug, ChapterSlug: a.ChapterSlug, ChapterTitle: a.ChapterTitle,
+		StartBlockID: a.StartBlockID, StartOffset: a.StartOffset,
+		EndBlockID: a.EndBlockID, EndOffset: a.EndOffset,
+		Quote: a.Quote, Color: a.Color, Note: a.Note,
+		CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt,
+	}
+}
+
+// validBlockID is the rule for one end of a highlight, the same as for a reading position.
+func validBlockID(id string) bool {
+	n := utf8.RuneCountInString(id)
+	return n >= 1 && n <= maxBlockIDChars && !strings.ContainsFunc(id, unicode.IsControl)
+}
+
+// validOffset reports whether a character offset was sent and fits an integer column.
+func validOffset(offset *int64) bool {
+	return offset != nil && *offset >= 0 && *offset <= math.MaxInt32
+}
+
+// PostgreSQL text cannot hold the NUL character, so it is refused here with a
+// clear message instead of failing inside the database. Line breaks and tabs are
+// fine: a selection can run over several paragraphs.
+func hasNUL(s string) bool { return strings.ContainsRune(s, 0) }
+
+func validateColor(v *apperr.Validation, color string) {
+	if !slices.Contains(highlightColors, color) {
+		v.Add("color", "must be one of: "+strings.Join(highlightColors, ", "))
+	}
+}
+
+func validateNote(v *apperr.Validation, note string) {
+	if utf8.RuneCountInString(note) > maxNoteChars || hasNUL(note) {
+		v.Add("note", fmt.Sprintf("must be at most %d characters", maxNoteChars))
+	}
+}
+
+func (s *ReadingServiceImpl) ListAnnotations(ctx context.Context, userID, bookSlug string) ([]dto.Annotation, error) {
+	if userID == "" {
+		return nil, apperr.ErrUnauthorized
+	}
+	if !slugPattern.MatchString(bookSlug) {
+		return nil, apperr.ErrNotFound
+	}
+	rows, err := s.repo.ListAnnotations(ctx, userID, bookSlug)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]dto.Annotation, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, annotationDTO(row))
+	}
+	return out, nil
+}
+
+func (s *ReadingServiceImpl) CreateAnnotation(ctx context.Context, userID string, in dto.CreateAnnotationRequest) (dto.Annotation, error) {
+	if userID == "" {
+		return dto.Annotation{}, apperr.ErrUnauthorized
+	}
+	v := apperr.NewValidation()
+	if in.BookSlug == "" {
+		v.Add("bookSlug", "is required")
+	}
+	if in.ChapterSlug == "" {
+		v.Add("chapterSlug", "is required")
+	}
+	if !validBlockID(in.StartBlockID) {
+		v.Add("startBlockId", "must be 1 to 200 characters, without control characters")
+	}
+	if !validBlockID(in.EndBlockID) {
+		v.Add("endBlockId", "must be 1 to 200 characters, without control characters")
+	}
+	if !validOffset(in.StartOffset) {
+		v.Add("startOffset", "must be a whole number from 0 to 2147483647")
+	}
+	if !validOffset(in.EndOffset) {
+		v.Add("endOffset", "must be a whole number from 0 to 2147483647")
+	}
+	// TrimSpace: a selection of only spaces or line breaks is not a passage.
+	if n := utf8.RuneCountInString(in.Quote); n > maxQuoteChars || strings.TrimSpace(in.Quote) == "" || hasNUL(in.Quote) {
+		v.Add("quote", fmt.Sprintf("must be 1 to %d characters of text", maxQuoteChars))
+	}
+	validateColor(v, in.Color)
+	validateNote(v, in.Note)
+	if err := v.Err(); err != nil {
+		return dto.Annotation{}, err
+	}
+	if !slugPattern.MatchString(in.BookSlug) || !slugPattern.MatchString(in.ChapterSlug) {
+		return dto.Annotation{}, apperr.ErrNotFound
+	}
+	// Check, then insert: two requests at the same moment could both pass the check
+	// and end one over the limit. That is acceptable for a limit whose only job is
+	// to stop one account from storing without end.
+	count, err := s.repo.CountAnnotations(ctx, userID, in.BookSlug)
+	if err != nil {
+		return dto.Annotation{}, err
+	}
+	if count >= maxAnnotationsPerBook {
+		v.Add("bookSlug", fmt.Sprintf("has reached the limit of %d highlights", maxAnnotationsPerBook))
+		return dto.Annotation{}, v.Err()
+	}
+	// As with progress, reading access tiers are not checked: the quote is text the
+	// reader already had on screen, and anchors reveal no content.
+	saved, err := s.repo.CreateAnnotation(ctx, userID, entity.Annotation{
+		BookSlug: in.BookSlug, ChapterSlug: in.ChapterSlug,
+		StartBlockID: in.StartBlockID, StartOffset: int32(*in.StartOffset),
+		EndBlockID: in.EndBlockID, EndOffset: int32(*in.EndOffset),
+		Quote: in.Quote, Color: in.Color, Note: in.Note,
+	})
+	if err != nil {
+		return dto.Annotation{}, err
+	}
+	return annotationDTO(saved), nil
+}
+
+func (s *ReadingServiceImpl) UpdateAnnotation(ctx context.Context, userID, id string, in dto.UpdateAnnotationRequest) (dto.Annotation, error) {
+	if userID == "" {
+		return dto.Annotation{}, apperr.ErrUnauthorized
+	}
+	v := apperr.NewValidation()
+	if in.Color == nil && in.Note == nil {
+		v.Add("color", "send color, note or both")
+	}
+	// *in.Color reads the value a pointer points to; that is only safe after the nil check.
+	if in.Color != nil {
+		validateColor(v, *in.Color)
+	}
+	if in.Note != nil {
+		validateNote(v, *in.Note)
+	}
+	if err := v.Err(); err != nil {
+		return dto.Annotation{}, err
+	}
+	saved, err := s.repo.UpdateAnnotation(ctx, repository.UpdateAnnotationParams{UserID: userID, ID: id, Color: in.Color, Note: in.Note})
+	if err != nil {
+		return dto.Annotation{}, err
+	}
+	return annotationDTO(saved), nil
+}
+
+func (s *ReadingServiceImpl) DeleteAnnotation(ctx context.Context, userID, id string) error {
+	if userID == "" {
+		return apperr.ErrUnauthorized
+	}
+	return s.repo.DeleteAnnotation(ctx, userID, id)
 }
 
 func (s *ReadingServiceImpl) RecordEvents(ctx context.Context, userID string, in dto.EventBatch) error {

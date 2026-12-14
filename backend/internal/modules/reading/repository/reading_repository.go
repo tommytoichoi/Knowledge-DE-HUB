@@ -24,6 +24,13 @@ type SaveBookmarkParams struct {
 	Offset      int32
 }
 
+type UpdateAnnotationParams struct {
+	UserID string
+	ID     string
+	Color  *string // nil = keep the stored colour
+	Note   *string // nil = keep the stored note
+}
+
 // ReadingRepository only ever sees published books and chapters. It does not
 // authenticate callers and does not validate input; the service does both.
 type ReadingRepository interface {
@@ -51,4 +58,21 @@ type ReadingRepository interface {
 	GetSettings(ctx context.Context, userID string) (settings entity.Settings, found bool, err error)
 	// SaveSettings keeps one row per user and returns what was stored.
 	SaveSettings(ctx context.Context, userID string, settings entity.Settings) (entity.Settings, error)
+
+	// ListAnnotations returns the learner's annotations in one book, oldest first,
+	// leaving out chapters that are not published right now. It returns
+	// apperr.ErrNotFound when the book itself is not published.
+	ListAnnotations(ctx context.Context, userID, bookSlug string) ([]entity.Annotation, error)
+	// CountAnnotations counts all the learner's annotations in one book.
+	CountAnnotations(ctx context.Context, userID, bookSlug string) (int64, error)
+	// CreateAnnotation stores a new annotation; ID and the timestamps of the argument
+	// are ignored. It returns apperr.ErrNotFound when the book or chapter is not
+	// published, or the chapter is not in that book.
+	CreateAnnotation(ctx context.Context, userID string, annotation entity.Annotation) (entity.Annotation, error)
+	// UpdateAnnotation changes the colour and/or the note of the learner's own
+	// annotation. It returns apperr.ErrNotFound when there is no such annotation,
+	// it belongs to someone else, or its chapter is not published right now.
+	UpdateAnnotation(ctx context.Context, params UpdateAnnotationParams) (entity.Annotation, error)
+	// DeleteAnnotation removes the learner's own annotation, or returns apperr.ErrNotFound.
+	DeleteAnnotation(ctx context.Context, userID, id string) error
 }

@@ -8,7 +8,7 @@ import (
 )
 
 // ReadingService stores reading positions (RDR-06), bookmarks (RDR-03), reading
-// settings (RDR-05) and reading events (ANA-01). userID always comes from the session loaded by the auth
+// settings (RDR-05), highlights and notes (RDR-04) and reading events (ANA-01). userID always comes from the session loaded by the auth
 // middleware, never from request input.
 type ReadingService interface {
 	// ListProgress returns the learner's positions in published books, newest first.
@@ -32,4 +32,13 @@ type ReadingService interface {
 	GetSettings(ctx context.Context, userID string) (settings dto.Settings, found bool, err error)
 	// SaveSettings validates and stores the whole set of reading settings.
 	SaveSettings(ctx context.Context, userID string, in dto.SaveSettingsRequest) (dto.Settings, error)
+
+	// ListAnnotations returns the learner's highlights in one published book, oldest first.
+	ListAnnotations(ctx context.Context, userID, bookSlug string) ([]dto.Annotation, error)
+	// CreateAnnotation validates and stores a new highlight.
+	CreateAnnotation(ctx context.Context, userID string, in dto.CreateAnnotationRequest) (dto.Annotation, error)
+	// UpdateAnnotation changes the colour and/or the note of the learner's own highlight.
+	UpdateAnnotation(ctx context.Context, userID, id string, in dto.UpdateAnnotationRequest) (dto.Annotation, error)
+	// DeleteAnnotation removes the learner's own highlight.
+	DeleteAnnotation(ctx context.Context, userID, id string) error
 }

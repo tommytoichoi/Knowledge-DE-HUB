@@ -429,7 +429,11 @@ export function FlipBook({ ref, pageCount, geometry, view, onSettle, onTurningCh
       if (e.pointerType !== 'mouse' || e.buttons) return
       const side = zoneAt(e.clientX, false)
       const f = manualFlight()
-      if (side && !runRef.current) beginManual(side, side === 'r' ? 0.045 : 0.955)
+      // A lifted corner re-renders the page under it: text selected on the open pages (a
+      // highlight in the making, RDR-04) would be lost, so the corner stays down meanwhile.
+      const selection = side && !runRef.current ? window.getSelection() : null
+      const selecting = Boolean(selection && !selection.isCollapsed && bookRef.current?.contains(selection.anchorNode))
+      if (side && !runRef.current && !selecting) beginManual(side, side === 'r' ? 0.045 : 0.955)
       else if (!side && f) release(false)
       return
     }

@@ -173,6 +173,17 @@ html[data-reader-theme],
   --gutter: rgb(70 48 24 / 0.16);
   --gloss: rgb(255 255 255 / 0.32);
   --shade-ink: 24 14 6;
+  /* Highlights (RDR-04). --reader-hl-*: behind the text; -swatch: the same colour as a dot
+     or a bar in the controls; --reader-hl-ink: the text on a highlight (≥ 7:1 on all four). */
+  --reader-hl-yellow: #fbe58a;
+  --reader-hl-green: #c3e8b4;
+  --reader-hl-blue: #c0dbfb;
+  --reader-hl-pink: #f9c9de;
+  --reader-hl-yellow-swatch: #dba90a;
+  --reader-hl-green-swatch: #3f9f4a;
+  --reader-hl-blue-swatch: #3b82f6;
+  --reader-hl-pink-swatch: #e0559a;
+  --reader-hl-ink: #2b2420;
 }
 html[data-reader-theme='sepia'] {
   --background: #ede2c9;
@@ -193,6 +204,11 @@ html[data-reader-theme='sepia'] {
   --paper: #f6ecd7;
   --paper-edge: #d3bf98;
   --gutter: rgb(90 60 20 / 0.18);
+  --reader-hl-yellow: #f3d566;
+  --reader-hl-green: #bfdc9c;
+  --reader-hl-blue: #b5d0ec;
+  --reader-hl-pink: #f0b9cb;
+  --reader-hl-ink: #3a2c1e;
 }
 .dark .reader-preview,
 html[data-reader-theme='night'],
@@ -203,6 +219,15 @@ html[data-reader-theme='focus'] {
   --gutter: rgb(0 0 0 / 0.5);
   --gloss: rgb(255 255 255 / 0.07);
   --shade-ink: 0 0 0;
+  --reader-hl-yellow: #6a5310;
+  --reader-hl-green: #2f5a2c;
+  --reader-hl-blue: #254a7c;
+  --reader-hl-pink: #6f2c4c;
+  --reader-hl-yellow-swatch: #e9c446;
+  --reader-hl-green-swatch: #6cc070;
+  --reader-hl-blue-swatch: #6ea8f5;
+  --reader-hl-pink-swatch: #ee7fb4;
+  --reader-hl-ink: #ede6da;
 }
 html[data-reader-theme='focus'] {
   --background: #0b0908;
@@ -656,6 +681,139 @@ html[data-reader-theme='focus'] .reader-stage::after {
     var(--primary);
 }
 
+/* ───────────────────────────── Highlights & notes (RDR-04) ─────────────────────────────
+ * Drawn with the CSS Custom Highlight API: features/annotations/dom.ts registers the text
+ * ranges under these names and the browser paints them like a selection. No element is
+ * added to the chapter, so the text layout (and with it the pagination) cannot move.
+ * `-note`: the highlight has a note.
+ */
+::highlight(reader-hl-yellow),
+::highlight(reader-hl-yellow-note) {
+  background-color: var(--reader-hl-yellow);
+  color: var(--reader-hl-ink);
+}
+::highlight(reader-hl-green),
+::highlight(reader-hl-green-note) {
+  background-color: var(--reader-hl-green);
+  color: var(--reader-hl-ink);
+}
+::highlight(reader-hl-blue),
+::highlight(reader-hl-blue-note) {
+  background-color: var(--reader-hl-blue);
+  color: var(--reader-hl-ink);
+}
+::highlight(reader-hl-pink),
+::highlight(reader-hl-pink-note) {
+  background-color: var(--reader-hl-pink);
+  color: var(--reader-hl-ink);
+}
+::highlight(reader-hl-yellow-note),
+::highlight(reader-hl-green-note),
+::highlight(reader-hl-blue-note),
+::highlight(reader-hl-pink-note) {
+  text-decoration: underline dotted;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.22em;
+}
+/* The pointer is on a highlight (set from the layer; the page-edge zones keep their own cursor). */
+.reader-hl-hover {
+  cursor: pointer;
+}
+/* A box over the text that lets every pointer through (features/annotations/annotation-layer.tsx). */
+.reader-hl-layer {
+  position: absolute;
+  inset: 0;
+  /* above the text it lies on, below the reader's own controls (ribbon, top bar) */
+  z-index: 1;
+  pointer-events: none;
+}
+/* Keyboard stand-in of a highlight: invisible until it has the focus. */
+.reader-hl-proxy {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  pointer-events: none;
+}
+.reader-hl-proxy:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+/* "There is a note here": a small mark at the end of the highlight, in the line gap above it. */
+.reader-hl-note {
+  position: absolute;
+  display: grid;
+  width: 14px;
+  height: 14px;
+  translate: -5px -9px;
+  place-items: center;
+  border-radius: 9999px;
+  background: var(--paper, var(--card));
+  color: var(--foreground);
+  box-shadow: 0 0 0 1.5px var(--reader-hl-yellow-swatch);
+}
+.reader-hl-note[data-color='green'] { box-shadow: 0 0 0 1.5px var(--reader-hl-green-swatch); }
+.reader-hl-note[data-color='blue'] { box-shadow: 0 0 0 1.5px var(--reader-hl-blue-swatch); }
+.reader-hl-note[data-color='pink'] { box-shadow: 0 0 0 1.5px var(--reader-hl-pink-swatch); }
+/* Colour buttons of the toolbar, the popover and the notes panel. */
+.reader-hl-dot {
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 9999px;
+  background: var(--reader-hl-yellow-swatch);
+  background-clip: content-box;
+  padding: 4px;
+  color: #1c1917;
+  transition: padding 0.12s ease;
+}
+.reader-hl-dot[data-color='green'] { background-color: var(--reader-hl-green-swatch); }
+.reader-hl-dot[data-color='blue'] { background-color: var(--reader-hl-blue-swatch); }
+.reader-hl-dot[data-color='pink'] { background-color: var(--reader-hl-pink-swatch); }
+.reader-hl-dot:hover,
+.reader-hl-dot[aria-pressed='true'] {
+  padding: 2px;
+}
+.reader-hl-dot[aria-pressed='true'] {
+  box-shadow: 0 0 0 1.5px var(--foreground);
+}
+.reader-hl-dot:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+/* The bar that floats by a selection. */
+.reader-hl-toolbar {
+  position: fixed;
+  z-index: 50;
+  display: flex;
+  height: 44px;
+  max-width: calc(100vw - 16px);
+  translate: -50% 0;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: 0 12px 30px -10px rgb(0 0 0 / 0.4);
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* A row of the notes panel: its colour as a bar on the left. */
+.reader-hl-row {
+  border-left: 3px solid var(--reader-hl-yellow-swatch);
+  border-radius: 4px 12px 12px 4px;
+}
+.reader-hl-row[data-color='green'] { border-left-color: var(--reader-hl-green-swatch); }
+.reader-hl-row[data-color='blue'] { border-left-color: var(--reader-hl-blue-swatch); }
+.reader-hl-row[data-color='pink'] { border-left-color: var(--reader-hl-pink-swatch); }
+
 .reader-range {
   accent-color: var(--primary);
   height: 1.5rem;
@@ -670,7 +828,8 @@ html[data-reader-theme='focus'] .reader-stage::after {
   .reader-ribbon-button,
   .reader-ribbon-fabric,
   .reader-ribbon-bead,
-  .reader-ribbon-rail {
+  .reader-ribbon-rail,
+  .reader-hl-dot {
     transition: none;
   }
 }

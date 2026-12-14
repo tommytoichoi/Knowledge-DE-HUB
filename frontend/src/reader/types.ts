@@ -38,6 +38,12 @@ export interface ScrollPosition {
   atEnd: boolean
 }
 
+/** "Show this passage": a new `id` asks again for the same passage. */
+export interface PassageJump {
+  anchor: ContentAnchor
+  id: number
+}
+
 /** Half-open offsets into the Markdown source, using UTF-16 like CodeMirror. */
 export interface SourceRange { from: number; to: number }
 export interface VisiblePageSource {
