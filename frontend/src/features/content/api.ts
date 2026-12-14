@@ -1,4 +1,4 @@
-import type { BookResponse, BookDetailResponse, ChapterResponse, ShelfBook, ReaderBook, Note } from './types'
+import type { BookResponse, BookDetailResponse, ChapterResponse, ShelfBook, ReaderBook, Note, Chapter } from './types'
 
 export class ContentApiError extends Error {
   status: number
@@ -23,7 +23,7 @@ export function toShelfBook(b: BookResponse): ShelfBook {
   return { slug: b.slug, title: b.title, subtitle: b.subtitle, eyebrow: b.eyebrow, color: b.coverColor, textColor: b.coverTextColor, spineW: b.spineWidth, h: b.height, rotZ: b.tilt, img: b.coverImageUrl, chapterCount: b.chapterCount, writtenCount: b.writtenCount }
 }
 export function toNote(c: ChapterResponse): Note {
-  return { slug: c.slug, title: c.title, tags: c.tags, level: c.level, updated: c.updatedAt.slice(0, 10), body: c.bodyMd.replace(/^\s*# .*\n/, '') }
+  return { slug: c.slug, title: c.title, tags: c.tags, level: c.level, updated: c.updatedAt.slice(0, 10), body: c.bodyMd.replace(/^\s*# .*\n/, ''), access: c.access }
 }
 export async function getBooks(signal?: AbortSignal): Promise<ShelfBook[]> { return (await get<BookResponse[]>('', signal)).map(toShelfBook) }
 export async function getBook(slug: string, signal?: AbortSignal): Promise<ReaderBook> {
@@ -31,5 +31,11 @@ export async function getBook(slug: string, signal?: AbortSignal): Promise<Reade
   return { ...toShelfBook(book), chapters: book.chapters }
 }
 export async function getChapter(book: string, chapter: string, signal?: AbortSignal): Promise<Note> {
-  return toNote(await get<ChapterResponse>(`/${encodeURIComponent(book)}/chapters/${encodeURIComponent(chapter)}`, signal))
+  return { ...toNote(await get<ChapterResponse>(`/${encodeURIComponent(book)}/chapters/${encodeURIComponent(chapter)}`, signal)), readingPath: `/books/${encodeURIComponent(book)}?chapter=${encodeURIComponent(chapter)}` }
+}
+
+/** A fully gated chapter needs only the server-provided TOC metadata, not a body fetch. */
+export function lockedChapterNote(book: string, chapter: Chapter): Note {
+  return { slug: chapter.slug, title: chapter.title, tags: [], body: '', access: chapter.access,
+    readingPath: `/books/${encodeURIComponent(book)}?chapter=${encodeURIComponent(chapter.slug)}` }
 }

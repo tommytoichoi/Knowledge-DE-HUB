@@ -8,6 +8,8 @@ import (
 
 // Book describes a stored book. Nullable fields use pointers.
 type Book struct {
+	PreviewRatio float64
+
 	ID                    string
 	Slug                  string
 	Title                 string

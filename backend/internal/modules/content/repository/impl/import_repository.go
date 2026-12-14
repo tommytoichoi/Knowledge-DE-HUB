@@ -77,6 +77,7 @@ func (r *ImportRepositoryImpl) ImportCatalog(ctx context.Context, catalog entity
 			incomingBooks[b.Slug] = true
 			if exists {
 				b.ID = old.ID
+				b.PreviewRatio = old.PreviewRatio
 			}
 			if !options.Overwrite {
 				if exists {
@@ -106,6 +107,9 @@ func (r *ImportRepositoryImpl) ImportCatalog(ctx context.Context, catalog entity
 					return fmt.Errorf("chapter %q already belongs to book %q: %w", c.Slug, bookSlugs[previous.BookID], apperr.ErrConflict)
 				}
 				c.BookID = b.ID
+				if found {
+					c.AccessLevel = previous.AccessLevel
+				}
 				if !options.Overwrite {
 					if found {
 						c = previous

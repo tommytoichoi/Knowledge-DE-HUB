@@ -172,7 +172,7 @@ func TestPublishedContentHTTP(t *testing.T) {
 		for _, tc := range []struct {
 			cookie *http.Cookie
 			code   int
-		}{{nil, 401}, {admin, 403}, {learner, 200}} {
+		}{{nil, 200}, {admin, 403}, {learner, 200}} {
 			w := authRequest(t, router, "GET", path, nil, tc.cookie, nil)
 			if w.Code != tc.code {
 				t.Fatalf("%s: %d want %d: %s", path, w.Code, tc.code, w.Body.String())

@@ -27,6 +27,7 @@ type AdminBook struct {
 	UpdatedAt time.Time              `json:"updatedAt"`
 }
 type AdminChapterSummary struct {
+	AccessLevel           enum.AccessLevel       `json:"accessLevel"`
 	PublishedAt           *time.Time             `json:"publishedAt,omitempty"`
 	HasUnpublishedChanges bool                   `json:"hasUnpublishedChanges"`
 	ID                    string                 `json:"id"`
@@ -50,12 +51,14 @@ type AdminChapter struct {
 	Status   enum.PublicationStatus `json:"status"`
 }
 type CreateAdminBook struct {
-	Slug     string  `json:"slug"`
-	Title    string  `json:"title"`
-	Subtitle *string `json:"subtitle"`
-	Eyebrow  *string `json:"eyebrow"`
+	PreviewRatio *float64 `json:"previewRatio"`
+	Slug         string   `json:"slug"`
+	Title        string   `json:"title"`
+	Subtitle     *string  `json:"subtitle"`
+	Eyebrow      *string  `json:"eyebrow"`
 }
 type PatchAdminBook struct {
+	PreviewRatio   Field[float64]                `json:"previewRatio"`
 	UpdatedAt      time.Time                     `json:"updatedAt"`
 	Slug           Field[string]                 `json:"slug"`
 	Title          Field[string]                 `json:"title"`
@@ -70,21 +73,23 @@ type PatchAdminBook struct {
 	Tilt           Field[float32]                `json:"tilt"`
 }
 type CreateAdminChapter struct {
-	UpdatedAt time.Time   `json:"updatedAt"` // parent book version guards a stale chapter list
-	Slug      string      `json:"slug"`
-	Title     string      `json:"title"`
-	Level     *enum.Level `json:"level"`
-	Tags      []string    `json:"tags"`
-	BodyMD    string      `json:"bodyMd"`
+	AccessLevel *enum.AccessLevel `json:"accessLevel"`
+	UpdatedAt   time.Time         `json:"updatedAt"` // parent book version guards a stale chapter list
+	Slug        string            `json:"slug"`
+	Title       string            `json:"title"`
+	Level       *enum.Level       `json:"level"`
+	Tags        []string          `json:"tags"`
+	BodyMD      string            `json:"bodyMd"`
 }
 type PatchAdminChapter struct {
-	UpdatedAt time.Time                     `json:"updatedAt"`
-	Slug      Field[string]                 `json:"slug"`
-	Title     Field[string]                 `json:"title"`
-	Level     Field[enum.Level]             `json:"level"`
-	Tags      Field[[]string]               `json:"tags"`
-	BodyMD    Field[string]                 `json:"bodyMd"`
-	Status    Field[enum.PublicationStatus] `json:"status"`
+	AccessLevel Field[enum.AccessLevel]       `json:"accessLevel"`
+	UpdatedAt   time.Time                     `json:"updatedAt"`
+	Slug        Field[string]                 `json:"slug"`
+	Title       Field[string]                 `json:"title"`
+	Level       Field[enum.Level]             `json:"level"`
+	Tags        Field[[]string]               `json:"tags"`
+	BodyMD      Field[string]                 `json:"bodyMd"`
+	Status      Field[enum.PublicationStatus] `json:"status"`
 }
 type ContentVersion struct {
 	UpdatedAt time.Time `json:"updatedAt"`

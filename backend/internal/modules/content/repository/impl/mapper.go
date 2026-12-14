@@ -9,7 +9,7 @@ import (
 
 func bookEntity(row dbgen.Book) entity.Book {
 	return entity.Book{
-		ID: postgres.UUIDString(row.ID), Slug: row.Slug, Title: row.Title,
+		PreviewRatio: row.PreviewRatio, ID: postgres.UUIDString(row.ID), Slug: row.Slug, Title: row.Title,
 		Subtitle: row.Subtitle, Eyebrow: row.Eyebrow, CoverColor: row.CoverColor,
 		CoverTextColor: row.CoverTextColor, CoverImageURL: row.CoverImageUrl,
 		SpineWidth: row.SpineWidth, Height: row.Height, Tilt: row.Tilt,
@@ -25,7 +25,7 @@ func chapterEntity(row dbgen.Chapter) entity.Chapter {
 		level = &value
 	}
 	return entity.Chapter{
-		ID: postgres.UUIDString(row.ID), BookID: postgres.UUIDString(row.BookID),
+		AccessLevel: enum.AccessLevel(row.AccessLevel), ID: postgres.UUIDString(row.ID), BookID: postgres.UUIDString(row.BookID),
 		Slug: row.Slug, Title: row.Title, Level: level, Tags: row.Tags, BodyMD: row.BodyMd,
 		Position: row.Position, Status: enum.PublicationStatus(row.Status),
 		CreatedAt: row.CreatedAt.Time, UpdatedAt: row.UpdatedAt.Time,

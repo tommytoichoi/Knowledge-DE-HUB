@@ -16,6 +16,7 @@ import (
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/users/enum"
 	userrepo "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/users/repository"
 	userimpl "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/users/repository/impl"
+	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/platform/postgres"
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/testutil"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -65,7 +66,7 @@ func TestAdminContentMainFlow(t *testing.T) {
 	}
 	const root = "/api/v1/admin/books"
 	t.Run("admin endpoints reject guests and learners before reading bodies", func(t *testing.T) {
-		for _, item := range []struct{ method, path string }{{"GET", root}, {"POST", root}, {"PATCH", root + "/x"}, {"DELETE", root + "/x"}, {"PUT", root + "/reorder"}, {"POST", root + "/x/chapters"}, {"GET", root + "/x/chapters/y"}, {"PATCH", root + "/x/chapters/y"}, {"DELETE", root + "/x/chapters/y"}, {"PUT", root + "/x/chapters/reorder"}} {
+		for _, item := range []struct{ method, path string }{{"GET", root}, {"POST", root}, {"PATCH", root + "/x"}, {"DELETE", root + "/x"}, {"PUT", root + "/reorder"}, {"POST", root + "/x/chapters"}, {"GET", root + "/x/chapters/y"}, {"PATCH", root + "/x/chapters/y"}, {"DELETE", root + "/x/chapters/y"}, {"PUT", root + "/x/chapters/reorder"}, {"GET", root + "/x/chapters/y/revisions"}, {"GET", root + "/x/chapters/y/revisions/z"}, {"POST", root + "/x/chapters/y/revisions/z/restore"}} {
 			for _, tc := range []struct {
 				cookie *http.Cookie
 				code   int
@@ -138,11 +139,54 @@ func TestAdminContentMainFlow(t *testing.T) {
 			t.Fatal("book publication failed")
 		}
 	})
+	t.Run("revision history and versioned restore never publish a draft", func(t *testing.T) {
+		path := root + "/new-book/chapters/new-chapter"
+		history := decodeAdmin[dto.ChapterRevisionPage](t, request("GET", path+"/revisions", nil, 200))
+		if len(history.Items) != 2 || history.Items[0].AuthorName == nil || *history.Items[0].AuthorName != "admin" {
+			t.Fatalf("missing publish history/actor: %+v", history)
+		}
+		old := history.Items[1]
+		original := decodeAdmin[dto.ChapterRevision](t, request("GET", path+"/revisions/"+old.ID, nil, 200))
+		if !strings.Contains(original.BodyMD, "Learner-visible content") {
+			t.Fatal("revision did not preserve original content")
+		}
+		live := decodeAdmin[dto.Chapter](t, authRequest(t, router, "GET", "/api/v1/books/new-book/chapters/new-chapter", nil, reader, nil))
+		chapter = decodeAdmin[dto.AdminChapter](t, request("PATCH", path, map[string]any{"updatedAt": chapter.UpdatedAt, "bodyMd": "AUTOSAVED_PRIVATE_COPY"}, 200))
+		unchanged := decodeAdmin[dto.ChapterRevisionPage](t, request("GET", path+"/revisions", nil, 200))
+		if len(unchanged.Items) != 2 {
+			t.Fatal("draft saves should not flood publication history")
+		}
+		stale := chapter.UpdatedAt
+		chapter = decodeAdmin[dto.AdminChapter](t, request("POST", path+"/revisions/"+old.ID+"/restore", map[string]any{"updatedAt": chapter.UpdatedAt}, 200))
+		if chapter.BodyMD != original.BodyMD || chapter.Title != original.Title || !chapter.HasUnpublishedChanges || chapter.Status != "published" {
+			t.Fatal("restore must update draft only")
+		}
+		after := decodeAdmin[dto.Chapter](t, authRequest(t, router, "GET", "/api/v1/books/new-book/chapters/new-chapter", nil, reader, nil))
+		if after.BodyMD != live.BodyMD || !after.UpdatedAt.Equal(live.UpdatedAt) {
+			t.Fatal("restored draft leaked to learner")
+		}
+		request("POST", path+"/revisions/"+old.ID+"/restore", map[string]any{"updatedAt": stale}, 409)
+		history = decodeAdmin[dto.ChapterRevisionPage](t, request("GET", path+"/revisions", nil, 200))
+		if len(history.Items) != 3 || history.Items[0].Kind != "restored" {
+			t.Fatal("restore snapshot missing")
+		}
+		request("GET", path+"/revisions?offset=-1", nil, 422)
+		request("GET", path+"/revisions?offset=bad", nil, 422)
+		request("GET", path+"/revisions/not-a-uuid", nil, 404)
+		var audits int
+		if err := pool.QueryRow(ctx, "SELECT count(*) FROM audit_log WHERE action='chapter.restore' AND details->>'revisionId'=$1", old.ID).Scan(&audits); err != nil || audits != 1 {
+			t.Fatal("restore audit missing", err)
+		}
+	})
 	t.Run("duplicate slug and cross-book access cannot mutate another chapter", func(t *testing.T) {
 		request("POST", root, map[string]any{"slug": "new-book", "title": "Duplicate"}, 409)
 		other := decodeAdmin[dto.AdminBookDetail](t, request("POST", root, map[string]any{"slug": "other-book", "title": "Other"}, 201))
 		request("POST", root+"/other-book/chapters", map[string]any{"updatedAt": other.UpdatedAt, "slug": "new-chapter", "title": "Duplicate"}, 409)
 		request("PATCH", root+"/other-book/chapters/new-chapter", map[string]any{"updatedAt": chapter.UpdatedAt, "bodyMd": "Wrong parent"}, 404)
+		revisions := decodeAdmin[dto.ChapterRevisionPage](t, request("GET", root+"/new-book/chapters/new-chapter/revisions", nil, 200))
+		id := revisions.Items[0].ID
+		request("GET", root+"/other-book/chapters/new-chapter/revisions/"+id, nil, 404)
+		request("POST", root+"/other-book/chapters/new-chapter/revisions/"+id+"/restore", map[string]any{"updatedAt": chapter.UpdatedAt}, 404)
 	})
 	t.Run("two admins saving one version produce one success and one conflict", func(t *testing.T) {
 		base := decodeAdmin[dto.AdminBookDetail](t, request("GET", root+"/new-book", nil, 200))
@@ -197,6 +241,16 @@ func TestAdminContentMainFlow(t *testing.T) {
 		if _, err := pool.Exec(ctx, `CREATE FUNCTION reject_content_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'fixture audit error'; END; $$; CREATE TRIGGER reject_content BEFORE INSERT ON audit_log FOR EACH ROW EXECUTE FUNCTION reject_content_audit();`); err != nil {
 			t.Fatal(err)
 		}
+		path := root + "/new-book/chapters/new-chapter"
+		current := decodeAdmin[dto.AdminChapter](t, request("GET", path, nil, 200))
+		history := decodeAdmin[dto.ChapterRevisionPage](t, request("GET", path+"/revisions", nil, 200))
+		request("POST", path+"/publish", map[string]any{"updatedAt": current.UpdatedAt}, 500)
+		request("POST", path+"/revisions/"+history.Items[len(history.Items)-1].ID+"/restore", map[string]any{"updatedAt": current.UpdatedAt}, 500)
+		next := decodeAdmin[dto.AdminChapter](t, request("GET", path, nil, 200))
+		nextHistory := decodeAdmin[dto.ChapterRevisionPage](t, request("GET", path+"/revisions", nil, 200))
+		if !next.UpdatedAt.Equal(current.UpdatedAt) || next.BodyMD != current.BodyMD || len(nextHistory.Items) != len(history.Items) {
+			t.Fatal("failed audit left a partial revision or restore")
+		}
 		request("PATCH", root+"/new-book", map[string]any{"updatedAt": before.UpdatedAt, "title": "Should roll back"}, 500)
 		after := decodeAdmin[dto.AdminBookDetail](t, request("GET", root+"/new-book", nil, 200))
 		if after.Title != before.Title || !after.UpdatedAt.Equal(before.UpdatedAt) {
@@ -220,5 +274,49 @@ func TestAdminContentMainFlow(t *testing.T) {
 	var audits int
 	if err := pool.QueryRow(ctx, "SELECT count(*) FROM audit_log WHERE action LIKE 'book.%' OR action LIKE 'chapter.%'").Scan(&audits); err != nil || audits < 10 {
 		t.Fatal("content audit missing", err)
+	}
+}
+
+// A database upgraded from the previous release must keep its existing publication.
+func TestChapterRevisionBaselineMigration(t *testing.T) {
+	pool := testutil.Postgres(t)
+	ctx := context.Background()
+	migrator, err := postgres.NewMigrator(ctx, pool.Config().ConnConfig.ConnString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer migrator.Close()
+	if _, err = migrator.DownTo(ctx, 3); err != nil {
+		t.Fatal(err)
+	}
+	var chapterID string
+	if err = pool.QueryRow(ctx, `WITH b AS (INSERT INTO books(slug,title,position,status) VALUES('baseline-book','Baseline',0,'draft') RETURNING id)
+        INSERT INTO chapters(book_id,slug,title,position,status,body_md) SELECT id,'baseline-chapter','Editable draft',0,'draft','PRIVATE_DRAFT' FROM b RETURNING id::text`).Scan(&chapterID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, `INSERT INTO chapter_publications(chapter_id,slug,title,tags,body_md)
+        VALUES($1,'baseline-chapter','Previously published','{}','PUBLIC_BASELINE')`, chapterID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = migrator.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var kind, body string
+	var sameTimestamp bool
+	if err = pool.QueryRow(ctx, `SELECT r.kind,r.body_md,r.created_at=p.published_at FROM chapter_revisions r JOIN chapter_publications p ON p.chapter_id=r.chapter_id WHERE r.chapter_id=$1`, chapterID).Scan(&kind, &body, &sameTimestamp); err != nil {
+		t.Fatal(err)
+	}
+	if kind != "baseline" || body != "PUBLIC_BASELINE" || !sameTimestamp {
+		t.Fatal("migration did not preserve the previous publication")
+	}
+	// Imports have no transaction-local admin actor and are still recorded distinctly.
+	if _, err = pool.Exec(ctx, `UPDATE chapter_publications SET body_md='IMPORTED_PUBLICATION' WHERE chapter_id=$1`, chapterID); err != nil {
+		t.Fatal(err)
+	}
+	if err = pool.QueryRow(ctx, `SELECT kind,body_md FROM chapter_revisions WHERE chapter_id=$1 ORDER BY created_at DESC LIMIT 1`, chapterID).Scan(&kind, &body); err != nil {
+		t.Fatal(err)
+	}
+	if kind != "imported" || body != "IMPORTED_PUBLICATION" {
+		t.Fatal("import publication bypassed history")
 	}
 }

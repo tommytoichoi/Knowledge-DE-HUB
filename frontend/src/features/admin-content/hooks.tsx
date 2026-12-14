@@ -31,7 +31,7 @@ export function useNotice() {
     ),
   }
 }
-export function useUnsavedChanges() {
+export function useUnsavedChanges(locked = false) {
   const [dirty, setState] = useState(false),
     current = useRef(false)
   const setDirty = (value: boolean) => {
@@ -39,6 +39,7 @@ export function useUnsavedChanges() {
     setState(value)
   }
   const canLeave = () => {
+    if (locked) return false
     if (current.current && !window.confirm('Discard your unsaved changes?'))
       return false
     setDirty(false)
@@ -46,8 +47,8 @@ export function useUnsavedChanges() {
   }
   useBlocker({
     shouldBlockFn: () =>
-      current.current && !window.confirm('Discard your unsaved changes?'),
-    enableBeforeUnload: dirty,
+      locked || (current.current && !window.confirm('Discard your unsaved changes?')),
+    enableBeforeUnload: dirty || locked,
   })
   return { dirty, setDirty, canLeave }
 }

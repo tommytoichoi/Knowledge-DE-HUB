@@ -17,6 +17,9 @@ func NewAdminContentController(s service.AdminContentService) *AdminContentContr
 
 // Register is called only inside the app's LoadSession + RequireAdmin group.
 func (c *AdminContentController) Register(r chi.Router) {
+	r.Get("/books/{slug}/chapters/{chapterSlug}/revisions", c.ListChapterRevisions)
+	r.Get("/books/{slug}/chapters/{chapterSlug}/revisions/{revisionID}", c.GetChapterRevision)
+	r.Post("/books/{slug}/chapters/{chapterSlug}/revisions/{revisionID}/restore", c.RestoreChapterRevision)
 	r.Post("/books/{slug}/publish", c.PublishBook)
 	r.Post("/books/{slug}/unpublish", c.UnpublishBook)
 	r.Post("/books/{slug}/chapters/{chapterSlug}/publish", c.PublishChapter)

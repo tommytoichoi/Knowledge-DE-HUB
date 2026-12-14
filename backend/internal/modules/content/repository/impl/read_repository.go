@@ -14,7 +14,7 @@ func (r *ContentRepositoryImpl) ListPublishedBookSummaries(ctx context.Context) 
 	}
 	out := make([]entity.BookSummary, 0, len(rows))
 	for _, b := range rows {
-		out = append(out, entity.BookSummary{Book: entity.Book{ID: postgres.UUIDString(b.ID), Slug: b.Slug, Title: b.Title, Subtitle: b.Subtitle, Eyebrow: b.Eyebrow, CoverColor: b.CoverColor, CoverTextColor: b.CoverTextColor, CoverImageURL: b.CoverImageUrl, SpineWidth: b.SpineWidth, Height: b.Height, Tilt: b.Tilt, Position: b.Position, Status: enum.PublicationStatus(b.Status), CreatedAt: b.CreatedAt.Time, UpdatedAt: b.UpdatedAt.Time}, ChapterCount: b.ChapterCount, WrittenCount: b.WrittenCount})
+		out = append(out, entity.BookSummary{Book: entity.Book{PreviewRatio: b.PreviewRatio, ID: postgres.UUIDString(b.ID), Slug: b.Slug, Title: b.Title, Subtitle: b.Subtitle, Eyebrow: b.Eyebrow, CoverColor: b.CoverColor, CoverTextColor: b.CoverTextColor, CoverImageURL: b.CoverImageUrl, SpineWidth: b.SpineWidth, Height: b.Height, Tilt: b.Tilt, Position: b.Position, Status: enum.PublicationStatus(b.Status), CreatedAt: b.CreatedAt.Time, UpdatedAt: b.UpdatedAt.Time}, ChapterCount: b.ChapterCount, WrittenCount: b.WrittenCount})
 	}
 	return out, nil
 }
@@ -29,7 +29,16 @@ func (r *ContentRepositoryImpl) ListPublishedChapterSummaries(ctx context.Contex
 	}
 	out := make([]entity.ChapterSummary, 0, len(rows))
 	for _, c := range rows {
-		out = append(out, entity.ChapterSummary{Slug: c.Slug, Title: c.Title, Written: c.Written})
+		out = append(out, entity.ChapterSummary{AccessLevel: enum.AccessLevel(c.AccessLevel), Slug: c.Slug, Title: c.Title, Written: c.Written})
 	}
 	return out, nil
+}
+
+func (r *ContentRepositoryImpl) ReaderEntitlement(ctx context.Context, userID string) (entity.ReaderEntitlement, error) {
+	id, err := postgres.UUID(userID)
+	if err != nil {
+		return entity.ReaderEntitlement{}, err
+	}
+	row, err := r.queries.ReaderEntitlement(ctx, id)
+	return entity.ReaderEntitlement{GrantsPlanContent: row.GrantsPlanContent}, postgres.WrapError("load reader entitlement", err)
 }

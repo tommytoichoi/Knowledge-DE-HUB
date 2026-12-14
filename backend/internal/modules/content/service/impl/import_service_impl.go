@@ -118,13 +118,13 @@ func ParseCatalog(dir string) (entity.Catalog, error) {
 				return catalog, fmt.Errorf("book %q: coverImageUrl must be an absolute HTTP(S) URL", b.Slug)
 			}
 		}
-		book := entity.CatalogBook{Book: entity.Book{Slug: b.Slug, Title: b.Title, Subtitle: b.Subtitle, Eyebrow: b.Eyebrow, CoverColor: b.CoverColor, CoverTextColor: b.CoverTextColor, CoverImageURL: b.CoverImageURL, SpineWidth: b.SpineWidth, Height: b.Height, Tilt: b.Tilt, Position: int32(i), Status: b.Status}}
+		book := entity.CatalogBook{Book: entity.Book{PreviewRatio: 1.0 / 3.0, Slug: b.Slug, Title: b.Title, Subtitle: b.Subtitle, Eyebrow: b.Eyebrow, CoverColor: b.CoverColor, CoverTextColor: b.CoverTextColor, CoverImageURL: b.CoverImageURL, SpineWidth: b.SpineWidth, Height: b.Height, Tilt: b.Tilt, Position: int32(i), Status: b.Status}}
 		for j, c := range b.Chapters {
 			if !slugPattern.MatchString(c.Slug) || chapters[c.Slug] || !validTitle(c.Title, 160) {
 				return catalog, fmt.Errorf("invalid or duplicate chapter %q", c.Slug)
 			}
 			chapters[c.Slug] = true
-			chapter := entity.Chapter{Slug: c.Slug, Title: c.Title, Tags: []string{}, Position: int32(j), Status: enum.StatusPublished}
+			chapter := entity.Chapter{AccessLevel: enum.AccessMember, Slug: c.Slug, Title: c.Title, Tags: []string{}, Position: int32(j), Status: enum.StatusPublished}
 			raw, err := os.ReadFile(filepath.Join(dir, c.Slug+".md"))
 			if err != nil && !os.IsNotExist(err) {
 				return catalog, err

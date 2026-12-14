@@ -23,8 +23,8 @@ import { UserHomePage } from '@/pages/user/user-home-page'
 
 /*
  * Route map — every role stays in its own area
- *   Guest        /login               sign in (the only public page)
- *   User only    /                    shelf
+ *   Guest        /login, /, /books/:slug  sign in and published previews
+ *   Guest/User   /                    shelf
  *                /books/:slug         reader
  *                /me/*                user area   (UserLayout)
  *   Admin only   /admin/*             admin area  (AdminLayout): monitoring, content, people
@@ -49,6 +49,11 @@ function ensureRole(auth: AuthContextValue, href: string, role: Role): void {
   if (auth.user.role !== role) throw redirect({ to: ROLE_HOME[auth.user.role] })
 }
 
+/** Public reader previews are available to guests; admins keep their own workspace. */
+function ensureReader(auth: AuthContextValue): void {
+  if (auth.user?.role === 'admin') throw redirect({ to: '/admin' })
+}
+
 const rootRoute = createRootRouteWithContext<RouterContext>()({
   component: Outlet,
   notFoundComponent: NotFoundPage,
@@ -64,12 +69,12 @@ const loginRoute = createRoute({
   component: LoginPage,
 })
 
-// ── User only: shelf, reader, user area ─────────────────────────────────
+// ── Public previews: shelf/reader; private user area ─────────────────────────────────
 const shelfRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  beforeLoad: ({ context, location }) =>
-    ensureRole(context.auth, location.href, 'user'),
+  beforeLoad: ({ context }) =>
+    ensureReader(context.auth),
   validateSearch: (s: Record<string, unknown>): { book?: string } => ({
     book: optionalString(s.book),
   }),
@@ -79,8 +84,8 @@ const shelfRoute = createRoute({
 const bookRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/books/$bookSlug',
-  beforeLoad: ({ context, location }) =>
-    ensureRole(context.auth, location.href, 'user'),
+  beforeLoad: ({ context }) =>
+    ensureReader(context.auth),
   validateSearch: (s: Record<string, unknown>): { chapter?: string } => ({
     chapter: optionalString(s.chapter),
   }),

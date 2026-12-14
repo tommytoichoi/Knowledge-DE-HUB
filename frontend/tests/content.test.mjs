@@ -47,3 +47,16 @@ test('query cancellation propagates and does not become a network retry error', 
   globalThis.fetch = async (_url, init) => { init.signal.throwIfAborted() }
   await assert.rejects(getBooks(controller.signal), error => error.name === 'AbortError' && !(error instanceof ContentApiError))
 })
+
+test('locked and partial chapter access survives API mapping without inventing content', async () => {
+  const access = { locked: true, reason: 'sign_in', preview: true }
+  globalThis.fetch = async () => Response.json({ slug: 'chapter', title: 'Chapter', tags: [], bodyMd: '# Chapter\n\nAllowed preview.', updatedAt: '2026-12-12T00:00:00Z', access })
+  const preview = await getChapter('book', 'chapter')
+  assert.deepEqual(preview.access, access)
+  assert.equal(preview.body, '\nAllowed preview.')
+  assert.equal(preview.readingPath, '/books/book?chapter=chapter')
+  globalThis.fetch = async () => Response.json({ slug: 'chapter', title: 'Chapter', tags: [], bodyMd: '', updatedAt: '2026-12-12T00:00:00Z', access: { locked: true, reason: 'upgrade', plan: 'pro' } })
+  const locked = await getChapter('book', 'chapter')
+  assert.equal(locked.body, '')
+  assert.equal(locked.access.reason, 'upgrade')
+})

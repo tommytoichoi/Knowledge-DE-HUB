@@ -1,4 +1,5 @@
 import type { BookResponse } from '@/features/content/types'
+export type ChapterAccessLevel = 'preview' | 'member' | 'plan'
 export type PublicationStatus = 'draft' | 'published'
 export interface Version {
   updatedAt: string
@@ -8,11 +9,13 @@ export interface Publication {
   hasUnpublishedChanges: boolean
 }
 export interface AdminBook extends BookResponse, Version, Publication {
+  previewRatio: number
   id: string
   position: number
   status: PublicationStatus
 }
 export interface AdminChapterSummary extends Version, Publication {
+  accessLevel: ChapterAccessLevel
   id: string
   slug: string
   title: string
@@ -24,6 +27,7 @@ export interface AdminBookDetail extends AdminBook {
   chapters: AdminChapterSummary[]
 }
 export interface AdminChapter extends Version, Publication {
+  accessLevel: ChapterAccessLevel
   id: string
   slug: string
   title: string
@@ -43,12 +47,14 @@ export interface CoverInput {
 }
 export interface BookDraftInput extends BookInput, CoverInput {}
 export interface BookInput {
+  previewRatio: number
   slug: string
   title: string
   subtitle: string | null
   eyebrow: string | null
 }
 export interface ChapterInput {
+  accessLevel: ChapterAccessLevel
   slug: string
   title: string
   level: string | null
@@ -67,6 +73,7 @@ export interface ChapterRevisionSummary {
   createdAt: string
 }
 export interface ChapterRevision extends ChapterRevisionSummary {
+  accessLevel: ChapterAccessLevel
   level: string | null
   tags: string[]
   bodyMd: string

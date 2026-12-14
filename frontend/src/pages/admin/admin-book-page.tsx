@@ -12,6 +12,7 @@ import {
   Status,
 } from '@/features/admin-content/components'
 import { BookForm } from '@/features/admin-content/book-form'
+import { accessLabel } from '@/features/admin-content/authoring/access-options'
 import { ChapterForm } from '@/features/admin-content/chapter-form'
 import { useNotice, useUnsavedChanges } from '@/features/admin-content/hooks'
 import {
@@ -72,9 +73,10 @@ function BookWorkspace({
     [tab, setTab] = useState('book'),
     [selected, setSelected] = useState<string | null>(null),
     [deleting, setDeleting] = useState(false),
+    [editorBusy, setEditorBusy] = useState(false),
     [dragged, setDragged] = useState<string | null>(null),
     [dropTarget, setDropTarget] = useState<string | null>(null)
-  const { dirty, setDirty, canLeave } = useUnsavedChanges(),
+  const { dirty, setDirty, canLeave } = useUnsavedChanges(editorBusy),
     { notify, toast } = useNotice(),
     reorder = useReorderChapters(book)
   const remove = useContentMutation(() =>
@@ -102,7 +104,7 @@ function BookWorkspace({
     const to = book.chapters.findIndex(c => c.slug === target)
     setDragged(null)
     setDropTarget(null)
-    if (dirty || reorder.isPending || from < 0 || to < 0 || from === to) return
+    if (dirty || editorBusy || reorder.isPending || from < 0 || to < 0 || from === to) return
     const items = [...book.chapters]
     const [item] = items.splice(from, 1)
     items.splice(to, 0, item)
@@ -135,7 +137,7 @@ function BookWorkspace({
           <button
             type="button"
             className={`${action} text-destructive`}
-            disabled={dirty || reorder.isPending || remove.isPending}
+            disabled={dirty || editorBusy || reorder.isPending || remove.isPending}
             onClick={() => setDeleting(true)}
           >
             Delete book
@@ -153,7 +155,7 @@ function BookWorkspace({
       <Tabs.Root
         value={tab}
         onValueChange={(value) => {
-          if (canLeave()) {
+          if (!editorBusy && canLeave()) {
             setTab(value)
             setSelected(null)
           }
@@ -170,6 +172,7 @@ function BookWorkspace({
             <Tabs.Trigger
               key={value}
               value={value}
+              disabled={editorBusy}
               className="min-h-11 shrink-0 border-b-2 border-transparent px-5 text-sm text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring data-[state=active]:border-primary data-[state=active]:text-foreground"
             >
               {label}
@@ -181,6 +184,7 @@ function BookWorkspace({
             book={book}
             reload={reload}
             onDirty={setDirty}
+            onBusyChange={setEditorBusy}
             canDiscard={canLeave}
             onSaved={(saved, operation) => {
               notify(
@@ -209,7 +213,7 @@ function BookWorkspace({
             <button
               type="button"
               className={primaryAction}
-              disabled={reorder.isPending}
+              disabled={editorBusy || reorder.isPending}
               onClick={() => select('__new__')}
             >
               <Plus className="size-4" aria-hidden="true" />
@@ -224,7 +228,7 @@ function BookWorkspace({
                   key={chapter.id}
                   className={`flex items-center gap-2 px-3 py-3 sm:gap-4 sm:px-5 ${dropTarget === chapter.slug ? 'bg-primary/10 ring-2 ring-inset ring-primary' : ''}`}
                   onDragOver={event => {
-                    if (dragged && !dirty && !reorder.isPending) {
+                    if (dragged && !dirty && !editorBusy && !reorder.isPending) {
                       event.preventDefault()
                       event.dataTransfer.dropEffect = 'move'
                       setDropTarget(chapter.slug)
@@ -234,9 +238,9 @@ function BookWorkspace({
                 >
                   <button type="button" className={`${action} hidden w-11 shrink-0 cursor-grab px-0 sm:inline-flex active:cursor-grabbing`}
                     aria-label={`Drag ${chapter.title} to reorder`} title="Drag to reorder, or use the move buttons"
-                    draggable={!dirty && !reorder.isPending} disabled={dirty || reorder.isPending}
+                    draggable={!dirty && !editorBusy && !reorder.isPending} disabled={dirty || editorBusy || reorder.isPending}
                     onDragStart={event => {
-                      if (dirty || reorder.isPending) { event.preventDefault(); return }
+                      if (dirty || editorBusy || reorder.isPending) { event.preventDefault(); return }
                       event.dataTransfer.effectAllowed = 'move'
                       event.dataTransfer.setData('text/plain', chapter.slug)
                       setDragged(chapter.slug)
@@ -250,7 +254,7 @@ function BookWorkspace({
                   <button
                     type="button"
                     className={`min-h-11 min-w-0 flex-1 rounded-lg px-2 text-left focus-visible:outline-2 focus-visible:outline-ring ${selected === chapter.slug ? 'bg-accent text-accent-foreground' : ''}`}
-                    disabled={reorder.isPending}
+                    disabled={editorBusy || reorder.isPending}
                     onClick={() => select(chapter.slug)}
                   >
                     <span className="block break-words text-sm font-medium">
@@ -264,6 +268,7 @@ function BookWorkspace({
                   </button>
                   <div className="shrink-0 space-y-1 text-right">
                     <Status value={chapter.status} />
+                    <p className="max-w-40 text-xs text-muted-foreground">{accessLabel(chapter.accessLevel ?? 'member').split(' — ')[0]} access</p>
                     {chapter.hasUnpublishedChanges &&
                       chapter.status === 'published' && (
                         <p className="text-[11px] text-muted-foreground">
@@ -276,7 +281,7 @@ function BookWorkspace({
                       className={`${action} w-11 px-0`}
                       type="button"
                       aria-label={`Move ${chapter.title} up`}
-                      disabled={dirty || reorder.isPending || i === 0}
+                      disabled={dirty || editorBusy || reorder.isPending || i === 0}
                       onClick={() => {
                         void move(i, -1)
                       }}
@@ -288,7 +293,7 @@ function BookWorkspace({
                       type="button"
                       aria-label={`Move ${chapter.title} down`}
                       disabled={
-                        dirty ||
+                        dirty || editorBusy ||
                         reorder.isPending ||
                         i === book.chapters.length - 1
                       }
@@ -313,6 +318,7 @@ function BookWorkspace({
               book={book}
               dirty={dirty}
               onDirty={setDirty}
+              onBusyChange={setEditorBusy}
               canDiscard={canLeave}
               reloadBook={reload}
               onSaved={(chapter) => {
@@ -329,6 +335,7 @@ function BookWorkspace({
                 slug={selected}
                 dirty={dirty}
                 onDirty={setDirty}
+                onBusyChange={setEditorBusy}
                 canDiscard={canLeave}
                 reloadBook={reload}
                 onSaved={(chapter, operation) => {

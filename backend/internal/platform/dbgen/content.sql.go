@@ -14,7 +14,7 @@ import (
 const createBook = `-- name: CreateBook :one
 WITH saved AS (INSERT INTO books (slug, title, position, status)
 VALUES ($1, $2, $3, $4)
-RETURNING id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at), release AS (INSERT INTO book_publications(book_id,slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt) SELECT id,slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt FROM saved WHERE status='published' ON CONFLICT (book_id) DO UPDATE SET slug=EXCLUDED.slug,title=EXCLUDED.title,subtitle=EXCLUDED.subtitle,eyebrow=EXCLUDED.eyebrow,cover_color=EXCLUDED.cover_color,cover_text_color=EXCLUDED.cover_text_color,cover_image_url=EXCLUDED.cover_image_url,spine_width=EXCLUDED.spine_width,height=EXCLUDED.height,tilt=EXCLUDED.tilt,published_at=clock_timestamp()) SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at FROM saved
+RETURNING id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at, preview_ratio), release AS (INSERT INTO book_publications(book_id,slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt,preview_ratio) SELECT id,slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt,preview_ratio FROM saved WHERE status='published' ON CONFLICT (book_id) DO UPDATE SET slug=EXCLUDED.slug,title=EXCLUDED.title,subtitle=EXCLUDED.subtitle,eyebrow=EXCLUDED.eyebrow,cover_color=EXCLUDED.cover_color,cover_text_color=EXCLUDED.cover_text_color,cover_image_url=EXCLUDED.cover_image_url,spine_width=EXCLUDED.spine_width,height=EXCLUDED.height,tilt=EXCLUDED.tilt,preview_ratio=EXCLUDED.preview_ratio,published_at=clock_timestamp()) SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at, preview_ratio FROM saved
 `
 
 type CreateBookParams struct {
@@ -40,6 +40,7 @@ type CreateBookRow struct {
 	Status         string
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	PreviewRatio   float64
 }
 
 func (q *Queries) CreateBook(ctx context.Context, arg CreateBookParams) (CreateBookRow, error) {
@@ -66,6 +67,7 @@ func (q *Queries) CreateBook(ctx context.Context, arg CreateBookParams) (CreateB
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PreviewRatio,
 	)
 	return i, err
 }
@@ -75,7 +77,7 @@ WITH saved AS (INSERT INTO chapters (book_id, slug, title, level, tags, body_md,
 VALUES ($1, $2, $3, $4,
         COALESCE($5::text[], '{}'::text[]), $6,
         $7, $8)
-RETURNING id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at), release AS (INSERT INTO chapter_publications(chapter_id,slug,title,level,tags,body_md) SELECT id,slug,title,level,tags,body_md FROM saved WHERE status='published' ON CONFLICT (chapter_id) DO UPDATE SET slug=EXCLUDED.slug,title=EXCLUDED.title,level=EXCLUDED.level,tags=EXCLUDED.tags,body_md=EXCLUDED.body_md,published_at=clock_timestamp()) SELECT id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at FROM saved
+RETURNING id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at, access_level), release AS (INSERT INTO chapter_publications(chapter_id,slug,title,level,tags,body_md,access_level) SELECT id,slug,title,level,tags,body_md,access_level FROM saved WHERE status='published' ON CONFLICT (chapter_id) DO UPDATE SET slug=EXCLUDED.slug,title=EXCLUDED.title,level=EXCLUDED.level,tags=EXCLUDED.tags,body_md=EXCLUDED.body_md,access_level=EXCLUDED.access_level,published_at=clock_timestamp()) SELECT id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at, access_level FROM saved
 `
 
 type CreateChapterParams struct {
@@ -90,17 +92,18 @@ type CreateChapterParams struct {
 }
 
 type CreateChapterRow struct {
-	ID        pgtype.UUID
-	BookID    pgtype.UUID
-	Slug      string
-	Title     string
-	Level     *string
-	Tags      []string
-	BodyMd    string
-	Position  int32
-	Status    string
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
+	ID          pgtype.UUID
+	BookID      pgtype.UUID
+	Slug        string
+	Title       string
+	Level       *string
+	Tags        []string
+	BodyMd      string
+	Position    int32
+	Status      string
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+	AccessLevel string
 }
 
 func (q *Queries) CreateChapter(ctx context.Context, arg CreateChapterParams) (CreateChapterRow, error) {
@@ -127,12 +130,13 @@ func (q *Queries) CreateChapter(ctx context.Context, arg CreateChapterParams) (C
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccessLevel,
 	)
 	return i, err
 }
 
 const getBookBySlug = `-- name: GetBookBySlug :one
-SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at FROM books WHERE slug = $1
+SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at, preview_ratio FROM books WHERE slug = $1
 `
 
 func (q *Queries) GetBookBySlug(ctx context.Context, slug string) (Book, error) {
@@ -154,12 +158,13 @@ func (q *Queries) GetBookBySlug(ctx context.Context, slug string) (Book, error) 
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PreviewRatio,
 	)
 	return i, err
 }
 
 const getChapterBySlug = `-- name: GetChapterBySlug :one
-SELECT id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at FROM chapters WHERE book_id = $1 AND slug = $2
+SELECT id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at, access_level FROM chapters WHERE book_id = $1 AND slug = $2
 `
 
 type GetChapterBySlugParams struct {
@@ -182,12 +187,13 @@ func (q *Queries) GetChapterBySlug(ctx context.Context, arg GetChapterBySlugPara
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccessLevel,
 	)
 	return i, err
 }
 
 const getPublishedBookBySlug = `-- name: GetPublishedBookBySlug :one
-SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at FROM published_books WHERE slug = $1
+SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at, preview_ratio FROM published_books WHERE slug = $1
 `
 
 func (q *Queries) GetPublishedBookBySlug(ctx context.Context, slug string) (PublishedBook, error) {
@@ -209,12 +215,13 @@ func (q *Queries) GetPublishedBookBySlug(ctx context.Context, slug string) (Publ
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PreviewRatio,
 	)
 	return i, err
 }
 
 const getPublishedChapterBySlug = `-- name: GetPublishedChapterBySlug :one
-SELECT c.id, c.book_id, c.slug, c.title, c.level, c.tags, c.body_md, c.position, c.status, c.created_at, c.updated_at FROM published_chapters c
+SELECT c.id, c.book_id, c.slug, c.title, c.level, c.tags, c.body_md, c.position, c.status, c.created_at, c.updated_at, c.access_level FROM published_chapters c
 JOIN published_books b ON b.id = c.book_id
 WHERE c.book_id = $1 AND c.slug = $2
   AND c.status = 'published' AND b.status = 'published'
@@ -240,12 +247,13 @@ func (q *Queries) GetPublishedChapterBySlug(ctx context.Context, arg GetPublishe
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccessLevel,
 	)
 	return i, err
 }
 
 const listImportBooks = `-- name: ListImportBooks :many
-SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at FROM books ORDER BY position
+SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at, preview_ratio FROM books ORDER BY position
 `
 
 func (q *Queries) ListImportBooks(ctx context.Context) ([]Book, error) {
@@ -273,6 +281,7 @@ func (q *Queries) ListImportBooks(ctx context.Context) ([]Book, error) {
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PreviewRatio,
 		); err != nil {
 			return nil, err
 		}
@@ -285,7 +294,7 @@ func (q *Queries) ListImportBooks(ctx context.Context) ([]Book, error) {
 }
 
 const listImportChapters = `-- name: ListImportChapters :many
-SELECT id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at FROM chapters ORDER BY book_id, position
+SELECT id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at, access_level FROM chapters ORDER BY book_id, position
 `
 
 func (q *Queries) ListImportChapters(ctx context.Context) ([]Chapter, error) {
@@ -309,6 +318,7 @@ func (q *Queries) ListImportChapters(ctx context.Context) ([]Chapter, error) {
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AccessLevel,
 		); err != nil {
 			return nil, err
 		}
@@ -321,7 +331,7 @@ func (q *Queries) ListImportChapters(ctx context.Context) ([]Chapter, error) {
 }
 
 const listPublishedBookSummaries = `-- name: ListPublishedBookSummaries :many
-SELECT b.id, b.slug, b.title, b.subtitle, b.eyebrow, b.cover_color, b.cover_text_color, b.cover_image_url, b.spine_width, b.height, b.tilt, b.position, b.status, b.created_at, b.updated_at,
+SELECT b.id, b.slug, b.title, b.subtitle, b.eyebrow, b.cover_color, b.cover_text_color, b.cover_image_url, b.spine_width, b.height, b.tilt, b.position, b.status, b.created_at, b.updated_at, b.preview_ratio,
 (SELECT count(*)::integer FROM published_chapters c WHERE c.book_id=b.id) AS chapter_count,
 (SELECT count(*)::integer FROM published_chapters c WHERE c.book_id=b.id AND length(btrim(c.body_md,E' \t\r\n'))>0) AS written_count
 FROM published_books b ORDER BY b.position
@@ -343,6 +353,7 @@ type ListPublishedBookSummariesRow struct {
 	Status         string
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	PreviewRatio   float64
 	ChapterCount   int32
 	WrittenCount   int32
 }
@@ -372,6 +383,7 @@ func (q *Queries) ListPublishedBookSummaries(ctx context.Context) ([]ListPublish
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PreviewRatio,
 			&i.ChapterCount,
 			&i.WrittenCount,
 		); err != nil {
@@ -386,7 +398,7 @@ func (q *Queries) ListPublishedBookSummaries(ctx context.Context) ([]ListPublish
 }
 
 const listPublishedBooks = `-- name: ListPublishedBooks :many
-SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at FROM published_books
+SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at, preview_ratio FROM published_books
 ORDER BY position
 `
 
@@ -415,6 +427,7 @@ func (q *Queries) ListPublishedBooks(ctx context.Context) ([]PublishedBook, erro
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.PreviewRatio,
 		); err != nil {
 			return nil, err
 		}
@@ -427,18 +440,19 @@ func (q *Queries) ListPublishedBooks(ctx context.Context) ([]PublishedBook, erro
 }
 
 const listPublishedChapterSummaries = `-- name: ListPublishedChapterSummaries :many
-SELECT c.id,c.book_id,c.slug,c.title,c.position, length(btrim(c.body_md, E' \t\r\n')) > 0 AS written
+SELECT c.id,c.book_id,c.slug,c.title,c.position,c.access_level, length(btrim(c.body_md, E' \t\r\n')) > 0 AS written
 FROM published_chapters c JOIN published_books b ON b.id=c.book_id
 WHERE c.book_id=$1 AND c.status='published' AND b.status='published' ORDER BY c.position
 `
 
 type ListPublishedChapterSummariesRow struct {
-	ID       pgtype.UUID
-	BookID   pgtype.UUID
-	Slug     string
-	Title    string
-	Position int32
-	Written  bool
+	ID          pgtype.UUID
+	BookID      pgtype.UUID
+	Slug        string
+	Title       string
+	Position    int32
+	AccessLevel string
+	Written     bool
 }
 
 func (q *Queries) ListPublishedChapterSummaries(ctx context.Context, bookID pgtype.UUID) ([]ListPublishedChapterSummariesRow, error) {
@@ -456,6 +470,7 @@ func (q *Queries) ListPublishedChapterSummaries(ctx context.Context, bookID pgty
 			&i.Slug,
 			&i.Title,
 			&i.Position,
+			&i.AccessLevel,
 			&i.Written,
 		); err != nil {
 			return nil, err
@@ -469,7 +484,7 @@ func (q *Queries) ListPublishedChapterSummaries(ctx context.Context, bookID pgty
 }
 
 const listPublishedChapters = `-- name: ListPublishedChapters :many
-SELECT c.id, c.book_id, c.slug, c.title, c.level, c.tags, c.body_md, c.position, c.status, c.created_at, c.updated_at FROM published_chapters c
+SELECT c.id, c.book_id, c.slug, c.title, c.level, c.tags, c.body_md, c.position, c.status, c.created_at, c.updated_at, c.access_level FROM published_chapters c
 JOIN published_books b ON b.id = c.book_id
 WHERE c.book_id = $1 AND c.status = 'published' AND b.status = 'published'
 ORDER BY c.position
@@ -497,6 +512,7 @@ func (q *Queries) ListPublishedChapters(ctx context.Context, bookID pgtype.UUID)
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.AccessLevel,
 		); err != nil {
 			return nil, err
 		}
@@ -523,7 +539,7 @@ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 ON CONFLICT (slug) DO UPDATE SET title=EXCLUDED.title,subtitle=EXCLUDED.subtitle,eyebrow=EXCLUDED.eyebrow,
 cover_color=EXCLUDED.cover_color,cover_text_color=EXCLUDED.cover_text_color,cover_image_url=EXCLUDED.cover_image_url,
 spine_width=EXCLUDED.spine_width,height=EXCLUDED.height,tilt=EXCLUDED.tilt,position=EXCLUDED.position,status=EXCLUDED.status
-RETURNING id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at), release AS (INSERT INTO book_publications(book_id,slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt) SELECT id,slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt FROM saved WHERE status='published' ON CONFLICT (book_id) DO UPDATE SET slug=EXCLUDED.slug,title=EXCLUDED.title,subtitle=EXCLUDED.subtitle,eyebrow=EXCLUDED.eyebrow,cover_color=EXCLUDED.cover_color,cover_text_color=EXCLUDED.cover_text_color,cover_image_url=EXCLUDED.cover_image_url,spine_width=EXCLUDED.spine_width,height=EXCLUDED.height,tilt=EXCLUDED.tilt,published_at=clock_timestamp()) SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at FROM saved
+RETURNING id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at, preview_ratio), release AS (INSERT INTO book_publications(book_id,slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt,preview_ratio) SELECT id,slug,title,subtitle,eyebrow,cover_color,cover_text_color,cover_image_url,spine_width,height,tilt,preview_ratio FROM saved WHERE status='published' ON CONFLICT (book_id) DO UPDATE SET slug=EXCLUDED.slug,title=EXCLUDED.title,subtitle=EXCLUDED.subtitle,eyebrow=EXCLUDED.eyebrow,cover_color=EXCLUDED.cover_color,cover_text_color=EXCLUDED.cover_text_color,cover_image_url=EXCLUDED.cover_image_url,spine_width=EXCLUDED.spine_width,height=EXCLUDED.height,tilt=EXCLUDED.tilt,preview_ratio=EXCLUDED.preview_ratio,published_at=clock_timestamp()) SELECT id, slug, title, subtitle, eyebrow, cover_color, cover_text_color, cover_image_url, spine_width, height, tilt, position, status, created_at, updated_at, preview_ratio FROM saved
 `
 
 type SaveImportedBookParams struct {
@@ -557,6 +573,7 @@ type SaveImportedBookRow struct {
 	Status         string
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	PreviewRatio   float64
 }
 
 func (q *Queries) SaveImportedBook(ctx context.Context, arg SaveImportedBookParams) (SaveImportedBookRow, error) {
@@ -591,6 +608,7 @@ func (q *Queries) SaveImportedBook(ctx context.Context, arg SaveImportedBookPara
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.PreviewRatio,
 	)
 	return i, err
 }
@@ -600,7 +618,7 @@ WITH saved AS (INSERT INTO chapters (book_id,slug,title,level,tags,body_md,posit
 VALUES ($1,$2,$3,$4,COALESCE($5::text[],'{}'::text[]),$6,$7,$8)
 ON CONFLICT (slug) DO UPDATE SET title=EXCLUDED.title,level=EXCLUDED.level,tags=EXCLUDED.tags,
 body_md=EXCLUDED.body_md,position=EXCLUDED.position,status=EXCLUDED.status
-RETURNING id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at), release AS (INSERT INTO chapter_publications(chapter_id,slug,title,level,tags,body_md) SELECT id,slug,title,level,tags,body_md FROM saved WHERE status='published' ON CONFLICT (chapter_id) DO UPDATE SET slug=EXCLUDED.slug,title=EXCLUDED.title,level=EXCLUDED.level,tags=EXCLUDED.tags,body_md=EXCLUDED.body_md,published_at=clock_timestamp()) SELECT id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at FROM saved
+RETURNING id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at, access_level), release AS (INSERT INTO chapter_publications(chapter_id,slug,title,level,tags,body_md,access_level) SELECT id,slug,title,level,tags,body_md,access_level FROM saved WHERE status='published' ON CONFLICT (chapter_id) DO UPDATE SET slug=EXCLUDED.slug,title=EXCLUDED.title,level=EXCLUDED.level,tags=EXCLUDED.tags,body_md=EXCLUDED.body_md,access_level=EXCLUDED.access_level,published_at=clock_timestamp()) SELECT id, book_id, slug, title, level, tags, body_md, position, status, created_at, updated_at, access_level FROM saved
 `
 
 type SaveImportedChapterParams struct {
@@ -615,17 +633,18 @@ type SaveImportedChapterParams struct {
 }
 
 type SaveImportedChapterRow struct {
-	ID        pgtype.UUID
-	BookID    pgtype.UUID
-	Slug      string
-	Title     string
-	Level     *string
-	Tags      []string
-	BodyMd    string
-	Position  int32
-	Status    string
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
+	ID          pgtype.UUID
+	BookID      pgtype.UUID
+	Slug        string
+	Title       string
+	Level       *string
+	Tags        []string
+	BodyMd      string
+	Position    int32
+	Status      string
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+	AccessLevel string
 }
 
 func (q *Queries) SaveImportedChapter(ctx context.Context, arg SaveImportedChapterParams) (SaveImportedChapterRow, error) {
@@ -652,6 +671,7 @@ func (q *Queries) SaveImportedChapter(ctx context.Context, arg SaveImportedChapt
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccessLevel,
 	)
 	return i, err
 }

@@ -5,6 +5,7 @@ import { Bold, Code, Heading2, Italic, List, Table, Link, Image, X } from 'lucid
 import { pageHighlightField, setPageHighlight, type PageHighlight } from './editor-page-highlight'
 import { Dialog } from 'radix-ui'
 import { action, control, primaryAction } from '../components'
+import { formatMarkdownLines } from './markdown-format'
 import { markdownLink } from './markdown-link'
 const tools = [
   { label: 'Heading', Icon: Heading2, before: '## ', after: '' },
@@ -124,12 +125,26 @@ export function MarkdownEditor({
       ],
     })
   }, [pageHighlight])
-  function insert(before: string, after: string) {
+  function insert(before: string, after: string, label: string) {
     const editor = view.current
     if (!editor) return
     const selection = editor.state.selection.main
-    const selected =
-      editor.state.sliceDoc(selection.from, selection.to) || 'text'
+    if (label === 'Heading' || label === 'List') {
+      const change = formatMarkdownLines(editor.state.doc.toString(), selection.from, selection.to, label === 'Heading' ? '## ' : '- ')
+      editor.dispatch({ changes: { from: change.from, to: change.to, insert: change.insert }, selection: { anchor: change.anchor, head: change.head } })
+      editor.focus()
+      return
+    }
+    let selected = editor.state.sliceDoc(selection.from, selection.to) || 'text'
+    if (label === 'Table') selected = selected.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')
+    if (label === 'Code block' || label === 'Table') {
+      const doc = editor.state.doc.toString()
+      const preceding = doc.slice(0, selection.from), following = doc.slice(selection.to)
+      const padBefore = preceding && !preceding.endsWith('\n\n') ? preceding.endsWith('\n') ? '\n' : '\n\n' : ''
+      const padAfter = following && !following.startsWith('\n\n') ? following.startsWith('\n') ? '\n' : '\n\n' : ''
+      before = padBefore + before.replace(/^\n+/, '')
+      after = after.replace(/\n+$/, '') + padAfter
+    }
     editor.dispatch({
       changes: {
         from: selection.from,
@@ -157,7 +172,7 @@ export function MarkdownEditor({
             aria-label={label}
             className={`${action} h-10 min-h-10 w-10 px-0!`}
             disabled={disabled}
-            onClick={() => insert(before, after)}
+            onClick={() => insert(before, after, label)}
           >
             <Icon className="size-4 shrink-0" aria-hidden="true" />
           </button>

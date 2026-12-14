@@ -18,16 +18,18 @@ Read more: [architecture](docs/architecture.md) · [roadmap](docs/roadmap.md) ·
 
 > 🏃 **Forgot how to run it? → [docs/how-to-run.md](docs/how-to-run.md)** (step by step, troubleshooting)
 
-## Current flow (2026-12-09)
+## Current flow (2026-12-12)
 
-- Learner: sign in → shelf → read the last published book/chapter in pages or scroll mode.
-- Admin: Books → Book & cover / Write chapters → edit beside a live preview → Save draft → Publish.
+- Reader: guests browse the shelf and permitted previews; signed-in Free members read preview/member chapters, and eligible plans unlock plan chapters. The API sends only permitted published content.
+- Admin: Books → Book & cover / Write chapters → edit content and reading access beside a live preview → autosave/Save draft → Publish.
 - Saving an edit to a published item keeps the previous learner version visible.
-  Typing/preview never writes to the server. Unpublish and confirmed delete are explicit actions.
-- Cover colours/shape/image URL and CodeMirror/reader preview are ready. Upload, autosave,
-  revision history, access tiers, user management and dashboard remain tracked work.
+  Preview renders locally; autosave saves only the draft after 1.8s idle. Publish, unpublish and confirmed delete are explicit actions.
+- Cover editor, CodeMirror/reader preview, page-source highlight, draft autosave, URL link/image insertion,
+  chapter drag sorting and version history/diff/restore are ready. File upload is deferred;
+  guest preview/access controls and their local entitlement foundation are being completed in F1.
+  Self sign-up, Google sign-in, full plan-management/upgrade screens, user management and dashboard remain tracked work.
 
-[Admin workflow/API](docs/admin-content-flow.md) · [Draft/publication decision](docs/adr/0005-drafts-and-publications.md)
+[Admin workflow/API](docs/admin-content-flow.md) · [Draft/publication decision](docs/adr/0005-drafts-and-publications.md) · [Autosave/revisions](docs/adr/0006-draft-autosave-and-revisions.md) · [Published reading access](docs/adr/0007-published-reading-access.md)
 
 ## Prerequisites
 

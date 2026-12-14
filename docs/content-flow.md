@@ -11,7 +11,7 @@ content/books.yaml + content/<chapter-slug>.md
   → cmd/ingest → content/service/impl (parse + validate toàn bộ)
   → content/repository/impl (plan + transaction) → sqlc → PostgreSQL
 
-GET /api/v1/books… → session + RequireUser → controller → service
+GET /api/v1/books… → optional session + reader isolation → controller → service
   → repository → sqlc → PostgreSQL → response DTO → TanStack Query → shelf/reader
 ```
 
@@ -72,12 +72,14 @@ go run ./cmd/ingest --overwrite --dry-run
 | API GET | Response |
 |---|---|
 | `/api/v1/books` | Mảng sách published theo position; cover, chapterCount/writtenCount chỉ đếm chương published |
-| `/api/v1/books/{slug}` | Sách + chapters theo position: slug/title/written; không có body |
-| `/api/v1/books/{slug}/chapters/{chapterSlug}` | slug/title/level/tags/bodyMd/updatedAt |
+| `/api/v1/books/{slug}` | Sách + previewRatio + chapters theo position: slug/title/written/accessLevel/access; không có body |
+| `/api/v1/books/{slug}/chapters/{chapterSlug}` | slug/title/level/tags/bodyMd/updatedAt/accessLevel/access; body chỉ gồm phần caller được phép đọc |
 
-Chỉ role user; anonymous 401, admin 403. Kiểm tra role/is_active từ DB mỗi
-request. Unknown/draft hoặc chương thuộc cuốn khác trả JSON 404. Response
-thành công có `Cache-Control: private, no-store`. Guest preview thuộc ACC-02.
+API đọc nhận guest hoặc role user; admin vẫn 403. Session hợp lệ phải có account active,
+role và entitlement hiện hành từ DB. Guest chỉ nhận preview được phép; Free member đọc
+preview/member, plan hợp lệ đọc thêm plan chapters. Unknown/draft hoặc chương thuộc
+cuốn khác trả JSON 404. Response thành công có `Cache-Control: private, no-store`.
+Nội dung bị khóa không được gửi đầy đủ rồi ẩn bằng CSS ở frontend.
 
 FE nằm ở `frontend/src/features/content/`: types, API adapter, query client,
 query hooks và UI state. `useBooks` lấy kệ; `useBook` lấy mục lục khi mở sách;
@@ -117,3 +119,37 @@ publication snapshots. Admin/import still use canonical editable tables. A manua
 SQL update to books/chapters is a draft change; it will not alter a reader response
 until the admin publishes that saved version. New seed rows marked published and
 explicit import overwrite release their inputs in the same transaction.
+
+
+## Published reading policy (F1 access rollout)
+
+[ADR-0007](adr/0007-published-reading-access.md) gắn quyền đọc vào publication snapshot.
+`books.previewRatio` có giá trị 0..1, mặc định 1/3; `chapters.accessLevel` mặc định
+`member`, hoặc `preview` / `plan`. Thay đổi ở admin và autosave chỉ sửa bản nháp.
+Book Publish mới áp dụng preview ratio; Chapter Publish mới áp dụng access level.
+Restore revision khôi phục accessLevel về draft, không tự đổi quyền đang đọc.
+
+Chapter summaries và chapter detail có metadata:
+
+```json
+{"accessLevel":"member","access":{"locked":true,"reason":"sign_in","preview":true}}
+```
+
+- `locked=false`: toàn bộ body của chương được phép đọc.
+- `locked=true`, `reason=sign_in`: guest cần đăng nhập để đọc tiếp. `preview=true`
+  khi body trả về là một đoạn preview được phép; body hoàn toàn khóa là chuỗi rỗng.
+- `locked=true`, `reason=upgrade`, `plan=pro`: learner cần entitlement cho plan content;
+  body không kèm nội dung bị khóa. Đây không phải xác nhận đã mua hay thanh toán.
+
+FE chỉ render body mà API cung cấp, thêm gate ở cuối excerpt hoặc thay body khóa bằng
+thông báo phù hợp. Mục lục vẫn cho biết chapter có tồn tại và quyền cần thiết; `written`
+không phải một cờ cho phép đọc. Admin preview tiếp tục dùng draft của chính admin,
+không dùng guest API để quyết định nội dung preview trong authoring workspace.
+
+Nền plans cục bộ gồm Free/Pro và entitlement hiện hành; account vẫn được tạo qua CLI.
+Self sign-up, Google sign-in, màn hình quản trị danh mục gói và mock/public upgrade
+không được coi là hoàn thành chỉ vì API đã có quyền đọc.
+
+Guest cutoff và vận hành gán plan sẽ được chốt theo implementation trước khi nghiệm thu.
+Validation của rollout này đang chờ kết quả test chính; mục nghiệm thu 2026-12-06 ở trên
+là bằng chứng lịch sử của read API trước khi có guest preview.

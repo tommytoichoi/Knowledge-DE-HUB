@@ -24,20 +24,36 @@ type Book struct {
 	Status         string
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	PreviewRatio   float64
 }
 
 type Chapter struct {
-	ID        pgtype.UUID
-	BookID    pgtype.UUID
-	Slug      string
-	Title     string
-	Level     *string
-	Tags      []string
-	BodyMd    string
-	Position  int32
-	Status    string
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
+	ID          pgtype.UUID
+	BookID      pgtype.UUID
+	Slug        string
+	Title       string
+	Level       *string
+	Tags        []string
+	BodyMd      string
+	Position    int32
+	Status      string
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+	AccessLevel string
+}
+
+type ChapterRevision struct {
+	ID          pgtype.UUID
+	ChapterID   pgtype.UUID
+	Title       string
+	Level       *string
+	Tags        []string
+	BodyMd      string
+	AuthorID    pgtype.UUID
+	AuthorName  *string
+	Kind        string
+	CreatedAt   pgtype.Timestamptz
+	AccessLevel string
 }
 
 type PublishedBook struct {
@@ -56,20 +72,22 @@ type PublishedBook struct {
 	Status         string
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	PreviewRatio   float64
 }
 
 type PublishedChapter struct {
-	ID        pgtype.UUID
-	BookID    pgtype.UUID
-	Slug      string
-	Title     string
-	Level     *string
-	Tags      []string
-	BodyMd    string
-	Position  int32
-	Status    string
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
+	ID          pgtype.UUID
+	BookID      pgtype.UUID
+	Slug        string
+	Title       string
+	Level       *string
+	Tags        []string
+	BodyMd      string
+	Position    int32
+	Status      string
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
+	AccessLevel string
 }
 
 type User struct {

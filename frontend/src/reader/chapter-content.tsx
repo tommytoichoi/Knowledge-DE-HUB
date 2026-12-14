@@ -2,6 +2,7 @@ import { memo, useMemo } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { Element, Root } from 'hast'
+import { ReadingGate } from './reading-gate'
 import { annotateSourcePositions } from './source-positions'
 import { blockId } from './anchors'
 import { pad2, READER_PROSE } from './prose'
@@ -83,6 +84,9 @@ export const ChapterFlow = memo(function ChapterFlow({
       <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins}>
         {note.body}
       </ReactMarkdown>
+      {note.access?.locked && <div data-block={blockId(slug, Number.MAX_SAFE_INTEGER)}>
+        <ReadingGate access={note.access} readingPath={note.readingPath} />
+      </div>}
     </div>
   )
 })

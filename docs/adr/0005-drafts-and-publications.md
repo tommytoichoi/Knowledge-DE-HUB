@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-09
+- Updated behavior: [ADR-0006](0006-draft-autosave-and-revisions.md) adds draft-only autosave and history; the original no-autosave delivery below is historical.
 - Decision: typing, saving a draft and publishing are three separate actions.
 
 ## Why

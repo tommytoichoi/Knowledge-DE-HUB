@@ -22,8 +22,8 @@
 - [ ] CNT-01 Books & chapters admin API — core CRUD done; access fields remain with ACC/PLN
 - [x] CNT-02 Admin content screens — Book & cover / Write chapters, live previews and explicit save/publish
 - [ ] CNT-03 Cover designer + image upload — live cover/colours/shape/image URL done; upload pending
-- [ ] CNT-04 Chapter editor — CodeMirror/live reader preview/manual draft+publish done; autosave/images/access pending
-- [ ] CNT-05 Chapter revisions (history & restore)
+- [ ] CNT-04 Chapter editor — editor/preview/page-source highlight, draft autosave, URL link/image insertion and drag sorting done; access controls and file upload deferred
+- [x] CNT-05 Chapter revisions — paginated history, metadata/Markdown diff, versioned draft-only restore and audit
 
 **F2 · Reader v2** (RDR-01, 02, 05 can start **now**, frontend only)
 - [x] RDR-01 Pagination engine + content anchors
@@ -67,7 +67,42 @@ Area: **BE** = Go API · **FE** = React · **BE+FE** = both.
 
 ---
 
-## Latest delivery — Authoring and publication separation (2026-12-09)
+## Current implementation — Complete F1 except uploads (2026-12-12)
+
+The user now requests every admin F1 feature except image/file upload and external
+storage setup. The previous ACC/PLN deferral is lifted for the dependency work needed
+to enforce the admin's reading-access settings. [ADR-0007](adr/0007-published-reading-access.md).
+
+| Area | Scope of this completion | Deliberately excluded |
+|---|---|---|
+| CNT-01 | Versioned book previewRatio and chapter accessLevel, published policy snapshots, server-side reader enforcement | No upload provider |
+| CNT-02 | Existing book/chapter management retained; reload operations lock editing/navigation until complete or failed | User-management and monitoring pages are separate BE tickets |
+| CNT-03 | All existing live cover controls, colour/contrast, shape and image URL | File upload/MinIO/S3; keep the full upload ticket open |
+| CNT-04 | Access controls alongside editor, autosave, page-source highlight, URL insertion, drag sorting; block-level toolbar formatting | File upload only |
+| CNT-05 | Access level included in revision snapshot/diff/restore; restore stays private until Publish | No third-party service required |
+
+Dependency work is limited to guest/member/plan enforcement and local Free/Pro
+entitlement provisioning. It does not imply self sign-up, Google sign-in, full plan
+catalog management, public mock upgrade, billing or the rest of F3 is complete.
+
+Current implementation validation is pending the main integration/browser checks.
+Checkmarks below are updated only when that evidence is supplied.
+
+## Previous delivery — First-party F1 authoring (2026-12-12)
+
+User direction: finish F1 features which need no third-party provider; defer storage uploads.
+[ADR-0006](adr/0006-draft-autosave-and-revisions.md) extends the save/publication decision.
+
+| Area | Implemented | Deferred |
+|---|---|---|
+| CNT-04 | Book/chapter draft autosave after 1.8s idle, one request at a time, edits preserved during saves, paused on errors with manual retry/reload; link/image URL insertion; drag reorder with button alternative | File upload; access fields require ACC/PLN enforcement |
+| CNT-05 | Publication snapshots with actor/time, baseline backfill, import capture, paginated admin history, metadata/Markdown diff, confirmed versioned restore to draft plus audit | No external service needed |
+| CNT-03 | Existing local cover editor retained | Object-storage/image upload deliberately deferred |
+
+Validation details are recorded in [admin-content-flow](admin-content-flow.md). These changes
+keep learner publications unchanged until an explicit Publish action.
+
+## Previous delivery — Authoring and publication separation (2026-12-09)
 
 Approved behavior: typing previews locally; Save draft persists only the author copy;
 Publish releases that saved version. Existing learner content remains visible while
@@ -127,7 +162,7 @@ remain pending ACC/PLN; the API rejects them rather than offering unenforced pla
 **2026-12-09:** live cover editor completed for current fields and image URLs; storage upload remains pending.
 - Fields: cover colour, text colour, eyebrow, subtitle, spine width, height, tilt, optional cover image.
 - **Live preview** using the real 3D book component from the shelf (what you see = what users see).
-- Upload: images go to object storage — **MinIO** in `docker-compose.yml` (S3-compatible, so the same
+- Deferred upload: images will go to object storage — **MinIO**, to be added to `docker-compose.yml` (S3-compatible, so the same
   code works with AWS S3 later). Validate type (`png/jpg/webp`) and size (≤ 2 MB); the API returns a URL.
 - Contrast check: warn when text/cover contrast is below 4.5:1.
 
@@ -136,7 +171,7 @@ remain pending ACC/PLN; the API rejects them rather than offering unenforced pla
 
 ### CNT-04 · Chapter editor · L · FE (+BE autosave)
 **2026-12-09:** CodeMirror/manual draft save/independent publish and shared reader preview completed.
-Autosave remains deferred; it must only save the draft, never the learner publication.
+**2026-12-12:** draft autosave, URL link/image insertion and drag sorting completed. Storage upload is deferred; access controls remain with ACC/PLN.
 - Markdown editor (**CodeMirror 6**) with a live preview rendered by the reader's own `Markdown` component.
 - Toolbar: headings, bold, code block, table, link, image (uses CNT-03 upload).
 - Autosave a draft every few seconds (`PATCH`), "Publish" button, word count, reading-time estimate.
@@ -145,6 +180,7 @@ Autosave remains deferred; it must only save the draft, never the learner public
 **Done when** a chapter can be written, previewed, saved as draft and published from the browser.
 
 ### CNT-05 · Chapter revisions · S · BE+FE
+**2026-12-12:** implemented with publication/baseline/restore snapshots, actor attribution, paginated history, diff and draft-only restore.
 Git no longer keeps history ([ADR-0003](adr/0003-postgres-owns-content.md)), so the app does:
 `chapter_revisions (chapter_id, body_md, title, author_id, created_at)` written on publish; admin can
 view a diff and restore a revision.

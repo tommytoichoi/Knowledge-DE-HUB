@@ -6,14 +6,15 @@ import { useAuth } from '@/auth/auth-context'
 import { adminContent } from '../api'
 import { useContentMutation } from '../queries'
 import { action, ErrorNotice, primaryAction } from '../components'
-import type { AdminChapter, ChapterRevision } from '../types'
+import type { AdminChapter, ChapterRevision, ChapterAccessLevel } from '../types'
+import { accessLabel } from './access-options'
 import { revisionDiff } from './revision-diff'
 
 const labels = { published: 'Published', restored: 'Restored to draft', baseline: 'Earlier publication', imported: 'Imported publication' }
 export function ChapterHistory({ book, chapter, draft, dirty, saving, onClose, onRestored, onBusy }: {
   book: string
   chapter: AdminChapter
-  draft: { title: string; level: string; tags: string; bodyMd: string }
+  draft: { title: string; accessLevel: ChapterAccessLevel; level: string; tags: string; bodyMd: string }
   dirty: boolean
   saving: boolean
   onClose: () => void
@@ -79,7 +80,7 @@ export function ChapterHistory({ book, chapter, draft, dirty, saving, onClose, o
             {revision.data && <>
               <RevisionComparison revision={revision.data} draft={draft} />
               <div className="sticky bottom-0 space-y-3 rounded-xl border bg-background p-4">
-                <p className="text-sm text-muted-foreground">Restores title, difficulty, tags and Markdown. The chapter URL, order and visibility stay as they are.{dirty && ' This replaces your unsaved draft.'}</p>
+                <p className="text-sm text-muted-foreground">Restores title, reading access, difficulty, tags and Markdown in your draft. The chapter URL, order and visibility stay as they are.{dirty && ' This replaces your unsaved draft.'}</p>
                 {confirming ? <div className="flex flex-wrap items-center gap-3">
                   <span className="text-sm">Replace the current draft with this version?</span>
                   <button type="button" className={primaryAction} disabled={saving || restore.isPending} onClick={() => { void apply() }}>{restore.isPending ? 'Restoring…' : 'Confirm restore'}</button>
@@ -93,13 +94,14 @@ export function ChapterHistory({ book, chapter, draft, dirty, saving, onClose, o
     </Dialog.Portal>
   </Dialog.Root>
 }
-function RevisionComparison({ revision, draft }: { revision: ChapterRevision; draft: { title: string; level: string; tags: string; bodyMd: string } }) {
+function RevisionComparison({ revision, draft }: { revision: ChapterRevision; draft: { title: string; accessLevel: ChapterAccessLevel; level: string; tags: string; bodyMd: string } }) {
   const lines = useMemo(() => revisionDiff(revision.bodyMd, draft.bodyMd), [revision.bodyMd, draft.bodyMd])
   const visibleLines = useMemo(() => lines.filter((line, i) => line.kind !== 'same' ||
     lines.slice(Math.max(0, i - 3), i + 4).some(neighbor => neighbor.kind !== 'same')), [lines])
   const changes = lines.filter(line => line.kind !== 'same').length
   const metadata = [
     { label: 'Title', before: revision.title, after: draft.title },
+    { label: 'Reading access', before: accessLabel(revision.accessLevel ?? 'member'), after: accessLabel(draft.accessLevel) },
     { label: 'Difficulty', before: revision.level ?? '', after: draft.level },
     { label: 'Tags', before: revision.tags.join(', '), after: draft.tags },
   ]

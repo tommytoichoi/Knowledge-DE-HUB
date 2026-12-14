@@ -65,3 +65,14 @@ func RequireRole(role enum.Role) func(http.Handler) http.Handler {
 }
 func RequireUser(next http.Handler) http.Handler  { return RequireRole(enum.RoleUser)(next) }
 func RequireAdmin(next http.Handler) http.Handler { return RequireRole(enum.RoleAdmin)(next) }
+
+// AllowReader admits anonymous previews and members while preserving the admin/learner boundary.
+func AllowReader(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if user, ok := UserFromContext(r.Context()); ok && user.Role != enum.RoleUser {
+			httpx.WriteErr(w, r, apperr.ErrForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}

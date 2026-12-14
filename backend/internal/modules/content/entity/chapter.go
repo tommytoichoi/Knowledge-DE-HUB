@@ -7,6 +7,8 @@ import (
 )
 
 type Chapter struct {
+	AccessLevel enum.AccessLevel
+
 	ID                    string
 	BookID                string
 	Slug                  string

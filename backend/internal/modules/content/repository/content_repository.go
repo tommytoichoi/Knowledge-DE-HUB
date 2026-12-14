@@ -33,6 +33,7 @@ type ChapterLookup struct {
 // ContentRepository includes unrestricted reads for imports/admin workflows and
 // Published reads for reader services. It does not authenticate or authorize callers.
 type ContentRepository interface {
+	ReaderEntitlement(context.Context, string) (entity.ReaderEntitlement, error)
 	ListPublishedBookSummaries(context.Context) ([]entity.BookSummary, error)
 	ListPublishedChapterSummaries(context.Context, string) ([]entity.ChapterSummary, error)
 	CreateBook(context.Context, CreateBookParams) (entity.Book, error)

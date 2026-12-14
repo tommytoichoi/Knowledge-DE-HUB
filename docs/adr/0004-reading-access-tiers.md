@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-04
+- **Implementation extension:** [ADR-0007](0007-published-reading-access.md) ties access edits to draft/publication snapshots and adds the local entitlement foundation required by F1.
 - **Changes:** the "guest can only open `/login`" rule from [roles.md](../roles.md) (2026-11-27)
 
 ## Context

@@ -20,6 +20,9 @@ import (
 // RunAdmin accepts no password flags or environment variables. Hidden terminal
 // input keeps credentials out of shell history and process arguments.
 func RunAdmin(args []string, in *os.File, out io.Writer) error {
+	if len(args) > 0 && args[0] == "set-plan" {
+		return runSetPlan(args[1:], out)
+	}
 	if len(args) == 0 || args[0] != "create-user" {
 		return errors.New("usage: admin create-user --email EMAIL --name NAME --role admin|user")
 	}

@@ -70,7 +70,7 @@ func NewRouter(d Deps) http.Handler {
 			r.With(authcontroller.LoadSession(d.Auth), authcontroller.RequireSignedIn).Get("/auth/me", auth.Me)
 			// Learner content reads; the admin module owns its separate management endpoints.
 			r.Group(func(user chi.Router) {
-				user.Use(authcontroller.LoadSession(d.Auth), authcontroller.RequireUser)
+				user.Use(authcontroller.LoadSession(d.Auth), authcontroller.AllowReader)
 				if d.Content != nil {
 					content := contentcontroller.NewContentController(d.Content)
 					user.Get("/books", content.ListBooks)

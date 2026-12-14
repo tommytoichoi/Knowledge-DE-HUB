@@ -7,6 +7,9 @@ import (
 )
 
 type AdminContentRepository interface {
+	ListChapterRevisions(context.Context, string, string, int, int) ([]entity.ChapterRevision, error)
+	GetChapterRevision(context.Context, string, string, string) (entity.ChapterRevision, error)
+	RestoreChapterRevision(context.Context, string, string, string, string, time.Time) error
 	SetBookPublication(context.Context, string, string, time.Time, bool) error
 	SetChapterPublication(context.Context, string, string, string, time.Time, bool) error
 	ListBooks(context.Context, string) ([]entity.BookSummary, error)

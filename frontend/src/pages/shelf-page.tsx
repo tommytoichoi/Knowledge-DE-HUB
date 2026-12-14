@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { getRouteApi, useNavigate } from '@tanstack/react-router'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, LockKeyhole } from 'lucide-react'
 import BookCarousel3D from '@/components/ui/cue-3d-book-carousel-reading-mode'
 import { AccountMenu } from '@/components/account-menu'
 import { ApiStatus } from '@/components/api-status'
@@ -125,6 +125,7 @@ function OpenBookPage({ book, isOpen, onRead }: { book: ShelfBook; isOpen: boole
           <li key={c.slug} className="flex gap-2">
             <span className="font-mono text-slate-400">{String(i + 1).padStart(2, '0')}</span>
             <span className={c.written ? 'text-slate-900' : undefined}>{c.title}</span>
+            {c.access?.locked && <span className="ml-auto shrink-0"><LockKeyhole className="size-3" aria-hidden="true" /><span className="sr-only">{c.access.preview ? 'Limited preview' : 'Reading access required'}</span></span>}
           </li>
         ))}
       </ol>

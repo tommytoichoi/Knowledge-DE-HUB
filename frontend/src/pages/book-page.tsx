@@ -1,10 +1,11 @@
 import { useCallback, useLayoutEffect, useState, type ComponentProps, type CSSProperties } from 'react'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import { ArrowLeft, ArrowRight, BookOpen, FilePlus2, PanelLeftClose, PanelLeftOpen, ScrollText, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, BookOpen, FilePlus2, LockKeyhole, PanelLeftClose, PanelLeftOpen, ScrollText, X } from 'lucide-react'
 import { AccountMenu } from '@/components/account-menu'
 import { ApiStatus } from '@/components/api-status'
 import type { Chapter, ReaderBook as ShelfBook } from '@/features/content/types'
 import { useBook, useBookChapters, useChapter } from '@/features/content/queries'
+import { lockedChapterNote } from '@/features/content/api'
 import { ContentError, ContentLoading } from '@/features/content/content-state'
 import { cn } from '@/lib/utils'
 import { ChapterFlow } from '@/reader/chapter-content'
@@ -67,7 +68,8 @@ function BookReader({ book }: { book: ShelfBook }) {
   )
 
   const found = chapterSlug ? book.chapters.findIndex((c) => c.slug === chapterSlug) : -1
-  const index = Math.max(0, found >= 0 ? found : book.chapters.findIndex((c) => c.written)) // default: first written
+  const firstReadable = book.chapters.findIndex(c => c.written && (!c.access?.locked || c.access.preview))
+  const index = Math.max(0, found >= 0 ? found : firstReadable >= 0 ? firstReadable : book.chapters.findIndex(c => c.written))
   const chapter = book.chapters[index]
   const paged = settings.layout === 'pages'
 
@@ -225,7 +227,11 @@ function ChapterSidebar({
                   >
                     <span className="w-6 shrink-0 font-mono text-xs opacity-60">{pad2(i + 1)}</span>
                     <span className="flex-1">{c.title}</span>
-                    {!written && (
+                    {c.access?.locked && <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+                      <LockKeyhole className="size-3.5" aria-hidden="true" />
+                      <span className="sr-only">{c.access.reason === 'upgrade' ? 'Plan required' : c.access.preview ? 'Limited preview' : 'Sign in required'}</span>
+                    </span>}
+                    {!written && !c.access?.locked && (
                       <span className="rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                         soon
                       </span>
@@ -298,8 +304,11 @@ function BookPages(props: Omit<ComponentProps<typeof PagedReader>, 'notes'>) {
   return <PagedReader {...props} notes={chapters.notes} />
 }
 function ScrollChapter({ book, chapter, index, margins }: { book: ShelfBook; chapter: Chapter; index: number; margins: keyof typeof MARGIN_PX }) {
-  const query = useChapter(book.slug, chapter.slug, chapter.written)
-  if (!chapter.written) return <ComingSoon chapter={chapter} index={index} />
+  const query = useChapter(book.slug, chapter.slug, chapter.written && (!chapter.access?.locked || chapter.access.preview))
+  if (chapter.access?.locked && !chapter.access.preview) return <article className="bento reader-column px-6 py-8 sm:px-10">
+    <ChapterFlow slug={chapter.slug} index={index} note={lockedChapterNote(book.slug, chapter)} />
+  </article>
+  if (!chapter.written && !chapter.access?.locked) return <ComingSoon chapter={chapter} index={index} />
   if (query.error) return <ContentError error={query.error} retry={() => { void query.refetch() }} />
   if (query.isPending || !query.data) return <ContentLoading label="Loading chapter…" />
   return <article className="bento reader-column py-8 sm:py-12" style={{ paddingInline: `clamp(20px, 5vw, ${MARGIN_PX[margins] + 16}px)` }}>

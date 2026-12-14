@@ -74,7 +74,7 @@ func (r *AdminContentRepositoryImpl) ListChapters(ctx context.Context, bookID st
 	}
 	result := make([]entity.AdminChapterSummary, 0, len(rows))
 	for _, c := range rows {
-		result = append(result, entity.AdminChapterSummary{Chapter: entity.Chapter{ID: postgres.UUIDString(c.ID), BookID: bookID, Slug: c.Slug, Title: c.Title, Position: c.Position, Status: enum.PublicationStatus(c.Status), UpdatedAt: c.UpdatedAt.Time, PublishedAt: postgres.OptionalTime(c.PublishedAt), HasUnpublishedChanges: publicationChanged(c.HasUnpublishedChanges)}, Written: c.Written})
+		result = append(result, entity.AdminChapterSummary{Chapter: entity.Chapter{AccessLevel: enum.AccessLevel(c.AccessLevel), ID: postgres.UUIDString(c.ID), BookID: bookID, Slug: c.Slug, Title: c.Title, Position: c.Position, Status: enum.PublicationStatus(c.Status), UpdatedAt: c.UpdatedAt.Time, PublishedAt: postgres.OptionalTime(c.PublishedAt), HasUnpublishedChanges: publicationChanged(c.HasUnpublishedChanges)}, Written: c.Written})
 	}
 	return result, nil
 }
@@ -95,6 +95,9 @@ func (r *AdminContentRepositoryImpl) write(ctx context.Context, actor string, fn
 			if errors.Is(err, pgx.ErrNoRows) {
 				return apperr.ErrForbidden
 			}
+			return err
+		}
+		if err = q.SetContentActor(ctx, actor); err != nil {
 			return err
 		}
 		return postgres.WrapError("admin content mutation", fn(q, id))
@@ -129,7 +132,7 @@ func levelValue(level *enum.Level) *string {
 
 func (r *AdminContentRepositoryImpl) CreateBook(ctx context.Context, actor string, b entity.Book) (result entity.Book, err error) {
 	err = r.write(ctx, actor, func(q *dbgen.Queries, a pgtype.UUID) error {
-		row, err := q.CreateAdminBook(ctx, dbgen.CreateAdminBookParams{Slug: b.Slug, Title: b.Title, Subtitle: b.Subtitle, Eyebrow: b.Eyebrow})
+		row, err := q.CreateAdminBook(ctx, dbgen.CreateAdminBookParams{Slug: b.Slug, Title: b.Title, Subtitle: b.Subtitle, Eyebrow: b.Eyebrow, PreviewRatio: b.PreviewRatio})
 		if err != nil {
 			return err
 		}
@@ -147,7 +150,7 @@ func (r *AdminContentRepositoryImpl) UpdateBook(ctx context.Context, actor, slug
 		if err = versionMatches(old.UpdatedAt, expected); err != nil {
 			return err
 		}
-		row, err := q.UpdateAdminBook(ctx, dbgen.UpdateAdminBookParams{ID: old.ID, Slug: b.Slug, Title: b.Title, Subtitle: b.Subtitle, Eyebrow: b.Eyebrow, CoverColor: b.CoverColor, CoverTextColor: b.CoverTextColor, CoverImageUrl: b.CoverImageURL, SpineWidth: b.SpineWidth, Height: b.Height, Tilt: b.Tilt})
+		row, err := q.UpdateAdminBook(ctx, dbgen.UpdateAdminBookParams{ID: old.ID, Slug: b.Slug, Title: b.Title, Subtitle: b.Subtitle, Eyebrow: b.Eyebrow, CoverColor: b.CoverColor, CoverTextColor: b.CoverTextColor, CoverImageUrl: b.CoverImageURL, SpineWidth: b.SpineWidth, Height: b.Height, Tilt: b.Tilt, PreviewRatio: b.PreviewRatio})
 		if err != nil {
 			return err
 		}
@@ -184,7 +187,7 @@ func (r *AdminContentRepositoryImpl) CreateChapter(ctx context.Context, actor, b
 		if err = versionMatches(b.UpdatedAt, expected); err != nil {
 			return err
 		}
-		row, err := q.CreateAdminChapter(ctx, dbgen.CreateAdminChapterParams{BookID: b.ID, Slug: c.Slug, Title: c.Title, Level: levelValue(c.Level), Tags: c.Tags, BodyMd: c.BodyMD})
+		row, err := q.CreateAdminChapter(ctx, dbgen.CreateAdminChapterParams{BookID: b.ID, Slug: c.Slug, Title: c.Title, Level: levelValue(c.Level), Tags: c.Tags, BodyMd: c.BodyMD, AccessLevel: string(c.AccessLevel)})
 		if err != nil {
 			return err
 		}
@@ -209,7 +212,7 @@ func (r *AdminContentRepositoryImpl) UpdateChapter(ctx context.Context, actor, b
 		if err = versionMatches(old.UpdatedAt, expected); err != nil {
 			return err
 		}
-		row, err := q.UpdateAdminChapter(ctx, dbgen.UpdateAdminChapterParams{ID: old.ID, BookID: b.ID, Slug: c.Slug, Title: c.Title, Level: levelValue(c.Level), Tags: c.Tags, BodyMd: c.BodyMD})
+		row, err := q.UpdateAdminChapter(ctx, dbgen.UpdateAdminChapterParams{ID: old.ID, BookID: b.ID, Slug: c.Slug, Title: c.Title, Level: levelValue(c.Level), Tags: c.Tags, BodyMd: c.BodyMD, AccessLevel: string(c.AccessLevel)})
 		if err != nil {
 			return err
 		}

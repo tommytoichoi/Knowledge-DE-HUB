@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Dialog } from 'radix-ui'
 import { adminContent, fieldsFor } from './api'
 import { useContentMutation } from './queries'
@@ -12,6 +12,7 @@ import { BookCoverPreview } from '@/components/ui/book-cover'
 import type { AdminBookDetail, BookInput, BookDraftInput } from './types'
 const draftOf = (book?: AdminBookDetail) => ({
   title: book?.title ?? '',
+  previewRatio: book?.previewRatio ?? 1 / 3,
   slug: book?.slug ?? '',
   subtitle: book?.subtitle ?? '',
   eyebrow: book?.eyebrow ?? '',
@@ -24,6 +25,7 @@ const draftOf = (book?: AdminBookDetail) => ({
 })
 const inputOf = (draft: ReturnType<typeof draftOf>): BookInput => ({
   title: draft.title,
+  previewRatio: draft.previewRatio,
   slug: draft.slug,
   subtitle: draft.subtitle || null,
   eyebrow: draft.eyebrow || null,
@@ -47,8 +49,10 @@ export function BookForm({
   canDiscard,
   reload,
   onSaved,
+  onBusyChange,
 }: {
   book: AdminBookDetail
+  onBusyChange?: (busy: boolean) => void
   onDirty: (dirty: boolean) => void
   canDiscard: () => boolean
   reload: () => Promise<AdminBookDetail>
@@ -60,6 +64,7 @@ export function BookForm({
   const [base, setBase] = useState(book),
     [draft, setDraft] = useState(() => draftOf(book)),
     [loadError, setLoadError] = useState<Error | null>(null),
+    [reloading, setReloading] = useState(false),
     [mobile, setMobile] = useState<'edit' | 'preview'>('edit')
   const mutation = useContentMutation((value: typeof draft) =>
     adminContent.updateBook(base.slug, {
@@ -78,7 +83,7 @@ export function BookForm({
       ? adminContent.publishBook(base.slug, base.updatedAt)
       : adminContent.unpublishBook(base.slug, base.updatedAt),
   )
-  const locked = publication.isPending
+  const locked = publication.isPending || reloading
   const dirty = JSON.stringify(draft) !== JSON.stringify(draftOf(base))
   const draftRef = useRef(draft)
   const edit = (patch: Partial<typeof draft>) => {
@@ -115,6 +120,10 @@ export function BookForm({
   const fields = fieldsFor(error)
   const inputLocked = locked || (autosave.saving && draft.slug !== base.slug)
   const busy = locked || autosave.saving
+  useEffect(() => {
+    onBusyChange?.(locked)
+    return () => onBusyChange?.(false)
+  }, [locked, onBusyChange])
   async function save(event: FormEvent) {
     event.preventDefault()
     setLoadError(null)
@@ -134,7 +143,8 @@ export function BookForm({
     }
   }
   async function refresh() {
-    if (!canDiscard()) return
+    if (busy || !canDiscard()) return
+    setReloading(true)
     try {
       const latest = await reload()
       setBase(latest)
@@ -148,6 +158,8 @@ export function BookForm({
     } catch (error) {
       onDirty(dirty)
       setLoadError(error as Error)
+    } finally {
+      setReloading(false)
     }
   }
   const bg = colour(draft.coverColor, base.coverColor),
@@ -194,7 +206,7 @@ export function BookForm({
               void refresh()
             }}
           >
-            Reload latest
+            {reloading ? 'Reloading…' : 'Reload latest'}
           </button>
         </div>
       </div>
@@ -373,6 +385,27 @@ export function BookForm({
                 ))}
               </div>
             </details>
+          </section>
+          <section className="bento space-y-4 p-5 sm:p-6" aria-label="Reading access settings">
+            <div>
+              <h2 className="font-display text-2xl">Guest preview</h2>
+              <p className="mt-1 text-sm text-muted-foreground">Choose how much of the book guests can try before signing in.</p>
+            </div>
+            <Field label="Guest preview (%)" error={fields.previewRatio}>
+              {(id, description) => <div className="space-y-2">
+                <input id={id} type="number" min={0} max={100} step={0.01}
+                  className={`${control} max-w-40 tabular-nums`}
+                  value={Number((draft.previewRatio * 100).toFixed(2))}
+                  onChange={event => edit({ previewRatio: Number(event.target.value) / 100 })}
+                  disabled={inputLocked} required aria-invalid={!!fields.previewRatio}
+                  aria-describedby={`${id}-help${description ? ` ${description}` : ''}`} />
+                <p id={`${id}-help`} className="text-xs leading-relaxed text-muted-foreground">
+                  Guests can preview up to {Number((draft.previewRatio * 100).toFixed(2))}% of the book, ending between content blocks.
+                  Chapters marked Preview remain fully available. Plan chapters stay locked without an eligible plan.
+                </p>
+              </div>}
+            </Field>
+            <p className="text-xs text-muted-foreground">This setting is saved with your draft. Publish the book to apply it to learners.</p>
           </section>
           <details className="bento p-5">
             <summary className="cursor-pointer text-sm font-medium">

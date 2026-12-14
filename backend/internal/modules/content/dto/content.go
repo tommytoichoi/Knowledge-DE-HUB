@@ -3,6 +3,7 @@ package dto
 import "time"
 
 type Book struct {
+	PreviewRatio   float64 `json:"previewRatio"`
 	Slug           string  `json:"slug"`
 	Title          string  `json:"title"`
 	Subtitle       *string `json:"subtitle,omitempty"`
@@ -17,19 +18,31 @@ type Book struct {
 	WrittenCount   int32   `json:"writtenCount"`
 }
 type ChapterSummary struct {
-	Slug    string `json:"slug"`
-	Title   string `json:"title"`
-	Written bool   `json:"written"`
+	AccessLevel string        `json:"accessLevel"`
+	Access      ReadingAccess `json:"access"`
+	Slug        string        `json:"slug"`
+	Title       string        `json:"title"`
+	Written     bool          `json:"written"`
 }
 type BookDetail struct {
 	Book
 	Chapters []ChapterSummary `json:"chapters"`
 }
 type Chapter struct {
-	Slug      string    `json:"slug"`
-	Title     string    `json:"title"`
-	Level     *string   `json:"level,omitempty"`
-	Tags      []string  `json:"tags"`
-	BodyMD    string    `json:"bodyMd"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	AccessLevel string        `json:"accessLevel"`
+	Access      ReadingAccess `json:"access"`
+	Slug        string        `json:"slug"`
+	Title       string        `json:"title"`
+	Level       *string       `json:"level,omitempty"`
+	Tags        []string      `json:"tags"`
+	BodyMD      string        `json:"bodyMd"`
+	UpdatedAt   time.Time     `json:"updatedAt"`
+}
+
+// ReadingAccess is decided on the server. A locked response never includes restricted Markdown.
+type ReadingAccess struct {
+	Locked  bool   `json:"locked"`
+	Reason  string `json:"reason,omitempty"`
+	Plan    string `json:"plan,omitempty"`
+	Preview bool   `json:"preview,omitempty"`
 }

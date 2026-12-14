@@ -7,14 +7,16 @@ import { MarkdownEditor } from './authoring/markdown-editor'
 import { useDraftAutosave } from './authoring/use-draft-autosave'
 import { AutosaveStatus } from './authoring/autosave-status'
 import { ChapterHistory } from './authoring/chapter-history'
+import { ACCESS_OPTIONS } from './authoring/access-options'
 import { ChapterPreview } from './authoring/chapter-preview'
 import { mergeSourceRanges } from '@/reader/source-ranges'
 import type { VisiblePageSource } from '@/reader/types'
 import type { Note } from '@/features/content/types'
-import type { AdminBookDetail, AdminChapter, ChapterInput } from './types'
+import type { AdminBookDetail, AdminChapter, ChapterInput, ChapterAccessLevel } from './types'
 const draftOf = (chapter?: AdminChapter) => ({
   slug: chapter?.slug ?? '',
   title: chapter?.title ?? '',
+  accessLevel: chapter?.accessLevel ?? 'member',
   level: chapter?.level ?? '',
   tags: chapter?.tags.join(', ') ?? '',
   bodyMd: (chapter?.bodyMd ?? '').replace(/\r\n?/g, '\n'),
@@ -28,8 +30,10 @@ export function ChapterForm({
   reloadBook,
   onSaved,
   onDeleted,
+  onBusyChange,
 }: {
   book: AdminBookDetail
+  onBusyChange?: (busy: boolean) => void
   chapter?: AdminChapter
   dirty: boolean
   onDirty: (value: boolean) => void
@@ -48,12 +52,14 @@ export function ChapterForm({
     [loadError, setLoadError] = useState<Error | null>(null),
     [historyOpen, setHistoryOpen] = useState(false),
     [restoring, setRestoring] = useState(false),
+    [reloading, setReloading] = useState(false),
     [mobile, setMobile] = useState<'edit' | 'preview'>('edit'),
     editorId = useId()
   const mutation = useContentMutation((value: typeof draft) => {
     const input: ChapterInput = {
       slug: value.slug,
       title: value.title,
+      accessLevel: value.accessLevel,
       level: value.level || null,
       tags: value.tags
         .split(',')
@@ -79,7 +85,7 @@ export function ChapterForm({
   const remove = useContentMutation(() =>
     adminContent.deleteChapter(book.slug, base!.slug, base!.updatedAt),
   )
-  const locked = publication.isPending || remove.isPending || restoring
+  const locked = publication.isPending || remove.isPending || restoring || reloading
   const draftRef = useRef(draft)
   // A reorder can change the chapter version while leaving every editable field intact.
   useEffect(() => {
@@ -121,6 +127,10 @@ export function ChapterForm({
   })
   const inputLocked = locked || (autosave.saving && (!base || draft.slug !== base.slug))
   const busy = locked || autosave.saving
+  useEffect(() => {
+    onBusyChange?.(locked)
+    return () => onBusyChange?.(false)
+  }, [locked, onBusyChange])
   const error = loadError ?? autosave.error ?? publication.error
   const fields = fieldsFor(error)
   async function save(e: FormEvent) {
@@ -143,7 +153,8 @@ export function ChapterForm({
     }
   }
   async function refresh() {
-    if (!canDiscard()) return
+    if (busy || !canDiscard()) return
+    setReloading(true)
     try {
       const current = await reloadBook()
       setParentVersion(current.updatedAt)
@@ -162,6 +173,8 @@ export function ChapterForm({
     } catch (error) {
       onDirty(dirty)
       setLoadError(error as Error)
+    } finally {
+      setReloading(false)
     }
   }
   async function destroy() {
@@ -245,7 +258,7 @@ export function ChapterForm({
                 void refresh()
               }}
             >
-              Reload latest
+              {reloading ? 'Reloading…' : 'Reload latest'}
             </button>
           </div>
         </div>
@@ -305,6 +318,20 @@ export function ChapterForm({
                     disabled={inputLocked}
                   />
                 )}
+              </Field>
+              <Field label="Reading access" error={fields.accessLevel}>
+                {(id, description) => <div className="space-y-2">
+                  <select id={id} className={control} value={draft.accessLevel}
+                    onChange={event => edit({ accessLevel: event.target.value as ChapterAccessLevel })}
+                    disabled={inputLocked} aria-invalid={!!fields.accessLevel}
+                    aria-describedby={`${id}-help${description ? ` ${description}` : ''}`}>
+                    {ACCESS_OPTIONS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                  </select>
+                  <p id={`${id}-help`} className="text-xs leading-relaxed text-muted-foreground">
+                    {ACCESS_OPTIONS.find(option => option.value === draft.accessLevel)?.description}
+                    {' '}Access changes apply to learners after you publish this chapter.
+                  </p>
+                </div>}
               </Field>
               <details
                 open={base ? undefined : true}

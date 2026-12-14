@@ -34,7 +34,7 @@ func adminChapterDTO(c entity.Chapter) dto.AdminChapter {
 		value := string(*c.Level)
 		level = &value
 	}
-	return dto.AdminChapter{Chapter: dto.Chapter{Slug: c.Slug, Title: c.Title, Level: level, Tags: c.Tags, BodyMD: c.BodyMD, UpdatedAt: c.UpdatedAt}, ID: c.ID, Position: c.Position, Status: c.Status, PublishedAt: c.PublishedAt, HasUnpublishedChanges: c.PublishedAt == nil || c.HasUnpublishedChanges}
+	return dto.AdminChapter{Chapter: dto.Chapter{AccessLevel: string(c.AccessLevel), Slug: c.Slug, Title: c.Title, Level: level, Tags: c.Tags, BodyMD: c.BodyMD, UpdatedAt: c.UpdatedAt}, ID: c.ID, Position: c.Position, Status: c.Status, PublishedAt: c.PublishedAt, HasUnpublishedChanges: c.PublishedAt == nil || c.HasUnpublishedChanges}
 }
 func (s *AdminContentServiceImpl) ListBooks(ctx context.Context, search string) ([]dto.AdminBook, error) {
 	if utf8.RuneCountInString(search) > 200 {
@@ -67,7 +67,7 @@ func (s *AdminContentServiceImpl) GetBook(ctx context.Context, slug string) (dto
 	}
 	out := dto.AdminBookDetail{AdminBook: adminBookDTO(b), Chapters: make([]dto.AdminChapterSummary, 0, len(chapters))}
 	for _, c := range chapters {
-		out.Chapters = append(out.Chapters, dto.AdminChapterSummary{ID: c.Chapter.ID, Slug: c.Chapter.Slug, Title: c.Chapter.Title, Position: c.Chapter.Position, Status: c.Chapter.Status, UpdatedAt: c.Chapter.UpdatedAt, Written: c.Written, PublishedAt: c.Chapter.PublishedAt, HasUnpublishedChanges: c.Chapter.PublishedAt == nil || c.Chapter.HasUnpublishedChanges})
+		out.Chapters = append(out.Chapters, dto.AdminChapterSummary{AccessLevel: c.Chapter.AccessLevel, ID: c.Chapter.ID, Slug: c.Chapter.Slug, Title: c.Chapter.Title, Position: c.Chapter.Position, Status: c.Chapter.Status, UpdatedAt: c.Chapter.UpdatedAt, Written: c.Written, PublishedAt: c.Chapter.PublishedAt, HasUnpublishedChanges: c.Chapter.PublishedAt == nil || c.Chapter.HasUnpublishedChanges})
 		if c.Written {
 			out.WrittenCount++
 		}
@@ -104,6 +104,9 @@ func checkText(v *apperr.Validation, key, value string, max int, required bool) 
 }
 func validateBook(b entity.Book) error {
 	v := apperr.NewValidation()
+	if math.IsNaN(b.PreviewRatio) || math.IsInf(b.PreviewRatio, 0) || b.PreviewRatio < 0 || b.PreviewRatio > 1 {
+		v.Add("previewRatio", "must be between 0 and 1")
+	}
 	if !slugPattern.MatchString(b.Slug) || len(b.Slug) > 120 {
 		v.Add("slug", "use lowercase letters, numbers and single hyphens; at most 120 characters")
 	}
@@ -142,6 +145,9 @@ func validateBook(b entity.Book) error {
 }
 func validateChapter(c entity.Chapter) error {
 	v := apperr.NewValidation()
+	if c.AccessLevel != enum.AccessPreview && c.AccessLevel != enum.AccessMember && c.AccessLevel != enum.AccessPlan {
+		v.Add("accessLevel", "must be preview, member or plan")
+	}
 	if !slugPattern.MatchString(c.Slug) || len(c.Slug) > 120 {
 		v.Add("slug", "use lowercase letters, numbers and single hyphens; at most 120 characters")
 	}
@@ -178,7 +184,10 @@ func applyRequired[T any](v *apperr.Validation, name string, field dto.Field[T],
 	}
 }
 func (s *AdminContentServiceImpl) CreateBook(ctx context.Context, actor string, in dto.CreateAdminBook) (dto.AdminBookDetail, error) {
-	b := entity.Book{Slug: in.Slug, Title: in.Title, Subtitle: in.Subtitle, Eyebrow: in.Eyebrow, Status: enum.StatusDraft, CoverColor: "#1E293B", CoverTextColor: "#F1F5F9", SpineWidth: 40, Height: 340}
+	b := entity.Book{PreviewRatio: 1.0 / 3.0, Slug: in.Slug, Title: in.Title, Subtitle: in.Subtitle, Eyebrow: in.Eyebrow, Status: enum.StatusDraft, CoverColor: "#1E293B", CoverTextColor: "#F1F5F9", SpineWidth: 40, Height: 340}
+	if in.PreviewRatio != nil {
+		b.PreviewRatio = *in.PreviewRatio
+	}
 	if err := validateBook(b); err != nil {
 		return dto.AdminBookDetail{}, err
 	}
@@ -191,7 +200,7 @@ func (s *AdminContentServiceImpl) CreateBook(ctx context.Context, actor string, 
 func (s *AdminContentServiceImpl) UpdateBook(ctx context.Context, actor, slug string, in dto.PatchAdminBook) (dto.AdminBookDetail, error) {
 	v := apperr.NewValidation()
 	checkVersion(v, in.UpdatedAt)
-	if !in.Slug.Present && !in.Title.Present && !in.Subtitle.Present && !in.Eyebrow.Present && !in.Status.Present && !in.CoverColor.Present && !in.CoverTextColor.Present && !in.CoverImageURL.Present && !in.SpineWidth.Present && !in.Height.Present && !in.Tilt.Present {
+	if !in.PreviewRatio.Present && !in.Slug.Present && !in.Title.Present && !in.Subtitle.Present && !in.Eyebrow.Present && !in.Status.Present && !in.CoverColor.Present && !in.CoverTextColor.Present && !in.CoverImageURL.Present && !in.SpineWidth.Present && !in.Height.Present && !in.Tilt.Present {
 		v.Add("patch", "provide at least one field to change")
 	}
 	if err := v.Err(); err != nil {
@@ -209,6 +218,7 @@ func (s *AdminContentServiceImpl) UpdateBook(ctx context.Context, actor, slug st
 	if in.Status.Present {
 		v.Add("status", "save the draft first, then use the explicit publish/unpublish action")
 	}
+	applyRequired(v, "previewRatio", in.PreviewRatio, &b.PreviewRatio)
 	applyRequired(v, "coverColor", in.CoverColor, &b.CoverColor)
 	applyRequired(v, "coverTextColor", in.CoverTextColor, &b.CoverTextColor)
 	applyRequired(v, "spineWidth", in.SpineWidth, &b.SpineWidth)
@@ -259,7 +269,10 @@ func (s *AdminContentServiceImpl) CreateChapter(ctx context.Context, actor, book
 	if tags == nil {
 		tags = []string{}
 	}
-	c := entity.Chapter{Slug: in.Slug, Title: in.Title, Level: in.Level, Tags: tags, BodyMD: in.BodyMD, Status: enum.StatusDraft}
+	c := entity.Chapter{AccessLevel: enum.AccessMember, Slug: in.Slug, Title: in.Title, Level: in.Level, Tags: tags, BodyMD: in.BodyMD, Status: enum.StatusDraft}
+	if in.AccessLevel != nil {
+		c.AccessLevel = *in.AccessLevel
+	}
 	if err := validateChapter(c); err != nil {
 		return dto.AdminChapter{}, err
 	}
@@ -269,7 +282,7 @@ func (s *AdminContentServiceImpl) CreateChapter(ctx context.Context, actor, book
 func (s *AdminContentServiceImpl) UpdateChapter(ctx context.Context, actor, bookSlug, slug string, in dto.PatchAdminChapter) (dto.AdminChapter, error) {
 	v := apperr.NewValidation()
 	checkVersion(v, in.UpdatedAt)
-	if !in.Slug.Present && !in.Title.Present && !in.Level.Present && !in.Tags.Present && !in.BodyMD.Present && !in.Status.Present {
+	if !in.AccessLevel.Present && !in.Slug.Present && !in.Title.Present && !in.Level.Present && !in.Tags.Present && !in.BodyMD.Present && !in.Status.Present {
 		v.Add("patch", "provide at least one field to change")
 	}
 	if err := v.Err(); err != nil {
@@ -286,6 +299,7 @@ func (s *AdminContentServiceImpl) UpdateChapter(ctx context.Context, actor, book
 	applyRequired(v, "title", in.Title, &c.Title)
 	applyRequired(v, "tags", in.Tags, &c.Tags)
 	applyRequired(v, "bodyMd", in.BodyMD, &c.BodyMD)
+	applyRequired(v, "accessLevel", in.AccessLevel, &c.AccessLevel)
 	if in.Status.Present {
 		v.Add("status", "save the draft first, then use the explicit publish/unpublish action")
 	}

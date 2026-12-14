@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 
 /**
  * Roles of the hub. Every role stays in its own area:
- *   - guest (signed out): only /login
+ *   - guest (signed out): /login, published shelf and reader previews
  *   - user:  the shelf, the reader and /me
  *   - admin: only /admin — monitoring, content and people; no reading area
  */

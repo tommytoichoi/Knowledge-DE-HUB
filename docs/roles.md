@@ -1,11 +1,8 @@
 # Roles & access
 
-> Status (2026-12-06): real email/password sign-in, PostgreSQL sessions and backend role middleware
-> are implemented (BE-06…BE-10). Accounts are provisioned by CLI; self sign-up is ACCT-01.
+> Status (2026-12-12): real email/password sign-in, PostgreSQL sessions and backend role middleware are implemented. Accounts are provisioned by CLI; self sign-up remains ACCT-01.
 >
-> **Planned change (2026-12-04):** guests will read a **preview** of each book (first 1/3) — three
-> reading tiers guest / member / plan, enforced by the API → [ADR-0004](adr/0004-reading-access-tiers.md),
-> tickets ACC-01…03 in [feature-tickets.md](feature-tickets.md). Until then the table below is what runs.
+> The F1 access rollout opens the shelf/reader to guest previews and enforces guest/member/plan access on the API. Policy edits are drafts until published. See [ADR-0007](adr/0007-published-reading-access.md), [content-flow](content-flow.md) and the current validation status in [admin-content-flow](admin-content-flow.md).
 
 ## Audiences
 
@@ -13,8 +10,8 @@ Reading and admin areas remain separate. Authentication endpoints serve both acc
 
 | Audience | Who | Can open |
 |---|---|---|
-| **Guest** | not signed in | `/login` only — reading requires an account |
-| **User** (Learner) | role `user` | shelf `/`, reader `/books/:slug`, user area `/me/*` |
+| **Guest** | not signed in | shelf `/`, permitted previews in `/books/:slug`, and `/login`; account gates protect the remaining content |
+| **User** (Learner) | role `user` | shelf `/`, reader `/books/:slug` according to current plan entitlement, user area `/me/*` |
 | **Admin** | role `admin` | admin area `/admin/*` only: monitoring, content management, user management. **No reading area.** |
 
 ## Route map
@@ -22,15 +19,19 @@ Reading and admin areas remain separate. Authentication endpoints serve both acc
 | Path | Access | Layout | Page |
 |---|---|---|---|
 | `/login` | guest | — | `pages/login-page.tsx` |
-| `/` | user | — | `pages/shelf-page.tsx` (user home) |
-| `/books/:bookSlug` | user | — | `pages/book-page.tsx` |
+| `/` | guest or user | — | `pages/shelf-page.tsx` (user home) |
+| `/books/:bookSlug` | guest or user | — | `pages/book-page.tsx` |
 | `/me` | user | `layouts/user-layout.tsx` | `pages/user/user-home-page.tsx` |
 | `/admin` | admin | `layouts/admin-layout.tsx` (sidebar) | `pages/admin/admin-home-page.tsx` |
 | anything else | — | — | 404 |
 
-Guards live in [`frontend/src/router.tsx`](../frontend/src/router.tsx) (`ensureRole` in each
-route's `beforeLoad`): signed out → `/login?redirect=<where you were>`; wrong role → that role's
-home (an admin opening `/` lands on `/admin`, a user opening `/admin` lands on `/`).
+Guards live in [`frontend/src/router.tsx`](../frontend/src/router.tsx). The shelf and reader accept guests and learners; an admin opening them is redirected to `/admin`. Private `/me` routes still require a learner account, and `/admin` requires admin. A guest requesting a private route goes to `/login?redirect=<where you were>`; a learner requesting `/admin` returns to the shelf.
+
+A learner's role and plan are different concepts. `role=user` permits the learner area;
+`preview/member/plan` is a chapter content policy. Free members can read `preview` and
+`member` chapters. Eligible active plans also grant `plan` chapters. The backend derives
+current entitlement from the database for each content request; neither a UI selection
+nor a plan badge authorizes access. The plan/upgrade UI is not part of this F1 delivery.
 
 ## Adding a page to a role
 
@@ -59,8 +60,8 @@ The API issues a 14-day `HttpOnly`, `SameSite=Lax` cookie (`Secure` with `APP_EN
 | `GET` | `/api/v1/auth/me` | — | `200 { "id", "name", "role" }` · `401` when signed out |
 
 `role` is `"admin"` or `"user"`. **The frontend guards are only for UX — the API must enforce the
-same isolation itself: user endpoints reject admins, admin endpoints reject users.**
+same isolation itself: learner reads reject admins, private user endpoints require learners, and admin endpoints reject guests/users.**
 
 The implemented `users` and `sessions` tables are in `backend/migrations/00001_init.sql`.
 The API reloads active status and role from PostgreSQL; client role state is not authorization.
-Read endpoints (BE-12) and basic admin content endpoints (CNT-01 core) now use these groups. Admin books/screens: [admin-content-flow.md](admin-content-flow.md).
+Read endpoints use optional sessions plus reader-tier policy; private user and admin content endpoints retain their role guards. Admin books/screens: [admin-content-flow.md](admin-content-flow.md).
