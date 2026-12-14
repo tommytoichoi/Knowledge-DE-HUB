@@ -29,7 +29,7 @@
 - [x] RDR-01 Pagination engine + content anchors
 - [x] RDR-02 Page-flip animation + sequential TOC jumps
 - [x] RDR-03 Bookmark ribbon — one ribbon per learner per book, stored as a content anchor; Pages and Scroll; validated 2026-12-14
-- [ ] RDR-04 Highlights & notes
+- [x] RDR-04 Highlights & notes — four colours, notes, a Notes panel; stored as content anchors plus the quoted text; validated 2026-12-15
 - [x] RDR-05 Reading settings (themes, fonts) — saved in the browser at once and on the account for signed-in learners; validated 2026-12-14
 - [x] RDR-06 Reading progress & "continue reading" — saved per book as a content anchor, resume, Continue cards on the shelf and `/me`; validated 2026-12-14
 
@@ -49,7 +49,7 @@
 
 **F5 · Insights (admin dashboard)**
 - [x] ANA-01 Reading events — `open` / `page` / `complete` batches from guests and learners; validated 2026-12-14
-- [ ] ANA-02 Postgres → DuckDB sync (star schema)
+- [x] ANA-02 Postgres → DuckDB sync (star schema) — `cmd/sync`: `fact_reading` with `dim_user`, `dim_book`, `dim_chapter`, `dim_date`; `fact_review` waits for RVW-01; validated 2026-12-15
 - [ ] ANA-03 Dashboard API
 - [ ] ANA-04 Dashboard UI
 
@@ -379,6 +379,9 @@ Hidden reviews don't count in averages.
   image to one with libc (see [architecture.md](architecture.md) → Known constraints).
 
 **Done when** running the sync twice adds nothing new; counts match Postgres.
+**Built (2026-12-15)** without `fact_review` (there are no reviews before RVW-01) and with an extra
+`dim_chapter`. Events are loaded incrementally by `id`; dimensions are replaced on every run. How it
+works, with real output: [knowledge/duckdb](../knowledge/duckdb/duckdb-basics-and-postgres-sync.md).
 **Learn** cgo in Docker, incremental loads, dimensional modelling.
 
 ### ANA-03 · Dashboard API · M · BE

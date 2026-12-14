@@ -176,7 +176,8 @@ không tự khởi tạo hoặc gọi repository implementation của module s�
 
 Test tại `internal/architecture/` kiểm tra ranh giới import: controller không gọi
 repository/impl, service không gọi repository implementation, và chỉ repository
-implementation trong module được import pgx/dbgen/Postgres.
+implementation trong module được import pgx/dbgen/Postgres, `database/sql` và
+`platform/duckdb`.
 
 ## 6. Trạng thái sau đợt chuyển structure
 
@@ -185,7 +186,8 @@ implementation trong module được import pgx/dbgen/Postgres.
 | System | Health controller, service interface + impl, repository contract, entity và DTO; đã nối API | Các chức năng monitoring nghiệp vụ ở BE-16 |
 | Users | Entity/enum, repository và service interface + impl; tạo tài khoản từ CLI, lookup cho Auth | HTTP quản trị user ở BE-15 |
 | Content | Import + published read + admin core CRUD/reorder/status/audit/409; FE quản lý sách/chương | Access fields, cover upload/editor/revisions ở ACC/PLN, CNT-03…CNT-05 |
-| Reading | Tiến độ đọc theo sách (`/me/progress`), bookmark mỗi sách (`/me/books/{slug}/bookmark`), cài đặt đọc theo tài khoản (`/me/settings`) và sự kiện đọc (`/events`): controller, DTO/entity/enum, service + impl, repository + impl; FE lưu/đọc tiếp, ribbon bookmark, đồng bộ cài đặt và gửi sự kiện | Highlight/ghi chú ở RDR-04 |
+| Reading | Tiến độ đọc theo sách (`/me/progress`), bookmark mỗi sách (`/me/books/{slug}/bookmark`), cài đặt đọc theo tài khoản (`/me/settings`) và sự kiện đọc (`/events`): controller, DTO/entity/enum, service + impl, repository + impl; FE lưu/đọc tiếp, ribbon bookmark, đồng bộ cài đặt và gửi sự kiện; highlight và ghi chú (`/me/annotations`) kèm FE bôi màu, popover và bảng Notes | Hiển thị highlight ở `/me` (LIB-01) |
+| Analytics | Đồng bộ PostgreSQL → DuckDB theo star schema, chạy bằng `cmd/sync`: entity (báo cáo đồng bộ), repository + impl (SQL chạy trong DuckDB), service + impl; nối ở `internal/app/analytics.go`; chưa có HTTP | Dashboard API/UI ở ANA-03…04; `fact_review` sau RVW-01 |
 | Auth | Controller, DTO/entity/config, service + impl, session repository + impl, cookie, middleware, limiter; FE login thật | Self sign-up/Google login ở ACCT-01…02 |
 | Platform | Hạ tầng và generated code đã chuyển vào thư mục riêng | Thêm theo nhu cầu thực tế |
 

@@ -58,7 +58,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           go tool cover -func=coverage.out | tail -n 1
-      - run: go build -o bin/api ./cmd/api && go build -o bin/migrate ./cmd/migrate && go build -o bin/admin ./cmd/admin && go build -o bin/ingest ./cmd/ingest
+      - run: go build -o bin/api ./cmd/api && go build -o bin/migrate ./cmd/migrate && go build -o bin/admin ./cmd/admin && go build -o bin/ingest ./cmd/ingest && go build -o bin/sync ./cmd/sync
 
   frontend:
     runs-on: ubuntu-latest

@@ -4,6 +4,7 @@
 #   docker compose --profile api up -d --build    Postgres + migrations + API (production-like image)
 #   docker compose --profile dev up --build       Postgres + API with hot reload (edit Go → auto restart)
 #   docker compose --profile api run --rm migrate status   inspect migrations
+#   docker exec dehub-api-dev go run ./cmd/sync            copy Postgres → DuckDB (dev profile)
 #   docker compose --profile api down             stop everything (data kept in the named volume)
 #   docker compose down -v                        stop AND delete data
 #
@@ -15,6 +16,11 @@ x-api-env: &api-env
   # Inside the Docker network, Postgres is reachable by its service name "postgres",
   # not "localhost" (localhost would mean the container itself).
   DATABASE_URL: postgres://${POSTGRES_USER:-dehub}:${POSTGRES_PASSWORD:-dehub}@postgres:5432/${POSTGRES_DB:-dehub}?sslmode=disable
+  # Analytics store (DuckDB, ticket ANA-02). /data is a named volume, so the warehouse
+  # file and the downloaded postgres extension survive container restarts.
+  DUCKDB_PATH: /data/analytics.duckdb
+  DUCKDB_EXTENSION_DIR: /data/extensions
+  ANALYTICS_TIMEZONE: ${ANALYTICS_TIMEZONE:-Asia/Ho_Chi_Minh}
 
 services:
   postgres:
@@ -56,6 +62,8 @@ services:
     environment: *api-env
     ports:
       - "8080:8080"
+    volumes:
+      - duckdata:/data
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -75,6 +83,9 @@ services:
       - ./backend:/src
       - gomodcache:/go/pkg/mod # downloaded modules survive container restarts
       - gobuildcache:/root/.cache/go-build # compiled packages too → fast rebuilds
+      # Its own volume: the dev container runs as root, the production image does not,
+      # and a file created by one could not be written by the other.
+      - duckdata-dev:/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -83,3 +94,5 @@ volumes:
   pgdata:
   gomodcache:
   gobuildcache:
+  duckdata:
+  duckdata-dev:

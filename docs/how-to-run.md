@@ -149,6 +149,7 @@ In dev the UI forwards `/api/*` to `localhost:8080` (Vite proxy), so the browser
 | Migration status | `docker compose --profile api run --rm migrate status` |
 | Roll back the last migration | `docker compose --profile api run --rm migrate down` |
 | Backend DB tests (destructive, needs a `_test` database) | `docker exec dehub-postgres createdb -U dehub dehub_test` once, then `cd backend; $env:TEST_DATABASE_URL="postgres://dehub:dehub@localhost:5432/dehub_test?sslmode=disable"; go test ./...` |
+| Copy Postgres → DuckDB (analytics store, ANA-02) | `dev` profile: `docker exec dehub-api-dev go run ./cmd/sync` · `api` profile: `docker compose --profile api run --rm --no-deps --entrypoint /sync api`. Prints row counts for both sides; add `--full` to empty the facts and load them again. The first run downloads DuckDB's postgres extension (58 MB), so it needs internet once. |
 | SQL shell in Postgres | `docker exec -it dehub-postgres psql -U dehub -d dehub` (quit: `\q`) |
 | Frontend auth client tests | `cd frontend; npm test` |
 | Frontend lint / build | `cd frontend; npm run lint; npm run build` |
@@ -226,6 +227,7 @@ Don't run this and the Docker API at the same time — both want port 8080.
 | `frontend/` | React + Vite + TypeScript UI |
 | `backend/` | Go API (`cmd/api` = entrypoint, `internal/` = app code) |
 | `content/` | Markdown notes (import format — [ADR-0003](adr/0003-postgres-owns-content.md)) |
+| `knowledge/` | Working notes that later become docs or chapters (not imported into the app) |
 | `docker-compose.yml` | Postgres + API services |
 | [docs/roadmap.md](roadmap.md) | Phases and what's done |
 | [docs/backend-tickets.md](backend-tickets.md) | Backend foundation backlog (auth, schema…) — progress tracker |

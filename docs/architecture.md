@@ -176,4 +176,10 @@ This keeps them isolated from the migration tests that drop tables/extensions.
 - **DuckDB allows only one read-write process per database file.** Only the API process
   (or the sync job, never both at once) opens it for writing.
 - **The Go DuckDB driver needs cgo** (a C compiler). On Windows, develop the DuckDB parts
-  in WSL or Docker, or install MinGW-w64 gcc.
+  in WSL or Docker, or install MinGW-w64 gcc. Since ANA-02 the Docker images are Debian-based
+  (`golang:1.27-bookworm`; runtime distroless `cc`) because the driver links DuckDB's prebuilt
+  static library and `libstdc++`. Only `cmd/sync` is built with cgo today. The runtime image
+  grew from 35 MB to 223 MB (the `/sync` binary alone is 89 MB).
+- **The sync downloads DuckDB's postgres extension on its first run** (58 MB) from DuckDB's
+  extension server into `DUCKDB_EXTENSION_DIR` (the `/data` volume in Docker). A host without
+  internet access cannot run the first sync.

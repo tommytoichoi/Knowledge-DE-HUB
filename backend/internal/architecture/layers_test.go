@@ -42,7 +42,8 @@ func TestModuleLayerDependencies(t *testing.T) {
 			if err != nil {
 				return err
 			}
-			persistence := strings.Contains(dependency, "/platform/dbgen") || strings.Contains(dependency, "/platform/postgres") || strings.HasPrefix(dependency, "github.com/jackc/pgx/")
+			persistence := strings.Contains(dependency, "/platform/dbgen") || strings.Contains(dependency, "/platform/postgres") || strings.HasPrefix(dependency, "github.com/jackc/pgx/") ||
+				strings.Contains(dependency, "/platform/duckdb") || dependency == "database/sql"
 			if persistence && !repositoryImpl {
 				t.Errorf("%s: only repository/impl may import persistence dependency %s", rel, dependency)
 			}
