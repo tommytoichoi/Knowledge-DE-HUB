@@ -261,3 +261,48 @@ Chỉ dành cho learner (guest `401`, admin `403`), trả `Cache-Control: privat
 
 Việc còn mở: đăng xuất không xóa cài đặt khỏi trình duyệt, nên người dùng kế tiếp trên cùng trình duyệt
 thấy kiểu đọc đó, và nếu tài khoản của họ chưa có cài đặt thì nhận luôn bộ đó.
+
+## Highlights and notes (RDR-04 — 2026-12-15)
+
+Migration `00009` thêm bảng `annotations`; code backend nằm chung module `internal/modules/reading`,
+client ở `frontend/src/features/annotations`.
+
+| Endpoint | Ý nghĩa |
+|---|---|
+| `GET /api/v1/me/annotations?book={slug}` | Mọi highlight của learner trong một cuốn; thiếu `book` → `400`, sách không tồn tại → `404` |
+| `POST /api/v1/me/annotations` | Tạo: `{bookSlug, chapterSlug, startBlockId, startOffset, endBlockId, endOffset, quote, color, note}` → `201` |
+| `PATCH /api/v1/me/annotations/{id}` | Đổi `color` và/hoặc `note`; không gửi field nào → `422` |
+| `DELETE /api/v1/me/annotations/{id}` | `204`; không phải của mình hoặc không tồn tại → `404` |
+
+Chỉ dành cho learner (guest `401`, admin `403`).
+
+- **Giá trị hợp lệ** (kiểm ở service và bằng `CHECK` trong database): `color` yellow/green/blue/pink ·
+  `quote` 1–2000 ký tự và không chỉ toàn khoảng trắng · `note` tối đa 2000 ký tự (rỗng = chỉ bôi
+  màu) · mỗi learner tối đa 1000 highlight trong một cuốn (vượt → `422` field `bookSlug`).
+- **Vị trí là content anchor, không phải số trang:** hai đầu `{blockId, offset}`; `offset` đếm theo
+  ký tự (đơn vị UTF-16) trong text của block. Vì vậy highlight vẫn đúng chỗ khi đổi cỡ chữ, đổi
+  kích thước cửa sổ hoặc chuyển Pages ↔ Scroll. `quote` là đoạn text giữa hai đầu; nếu chọn qua
+  nhiều block thì các phần nối nhau bằng xuống dòng.
+- **Vẽ bằng CSS Custom Highlight API:** không chèn thẻ nào vào nội dung chương nên phân trang không
+  bị xê dịch (đã đo: vị trí mọi block giống hệt trước và sau khi bôi). Trình duyệt không hỗ trợ API
+  này thì không thấy màu, bảng Notes vẫn dùng được (chưa thử trên trình duyệt như vậy).
+- **Thao tác:** bôi chọn text → thanh công cụ (4 màu, Note, Copy). Bấm vào highlight → popover đổi
+  màu, sửa ghi chú, xóa. Nút **Notes** trên thanh trên cùng liệt kê theo chương, theo thứ tự đọc; bấm
+  một mục thì sách lật tới đó. Bàn phím: Tab vào thanh công cụ, Enter trên highlight mở popover.
+- **Lưu kiểu optimistic:** giao diện đổi ngay, request đi sau; lỗi thì hoàn tác và báo một dòng.
+- **Khi admin sửa chương:** nếu text tại vị trí đã lưu không còn khớp `quote`, client tìm lại `quote`
+  trong chương và vẽ ở chỗ mới (không ghi ngược lên server). Không tìm thấy thì không vẽ, và mục đó
+  mang nhãn "text changed" trong bảng Notes, vẫn sửa/xóa được. Phần này mới kiểm với API giả lập,
+  chưa kiểm trên backend thật.
+- **Guest:** thanh công cụ chỉ có Copy và "Sign in to highlight"; không gọi API. Admin không có trang
+  đọc nên không có gì để bôi.
+
+Việc còn mở:
+
+- Chọn text trong **bảng**: `quote` ghép text các ô liền nhau, không có dấu cách (ví dụ
+  "Stands forOnline Transaction Pro"), nên trong bảng Notes đọc hơi khó.
+- Highlight nằm trong vùng mép trang (vùng bấm để lật): bấm vào đó sẽ lật trang chứ không mở
+  popover; vẫn mở được bằng bàn phím hoặc từ bảng Notes.
+- Một cụm ngắn lặp lại nhiều lần trong chương có thể được gắn lại lệch một đoạn sau khi chương bị sửa.
+- Ở Scroll mode, nhãn "text changed" chỉ biết cho các chương đã mở trong phiên đó.
+- Chưa thử trên màn hình cảm ứng.

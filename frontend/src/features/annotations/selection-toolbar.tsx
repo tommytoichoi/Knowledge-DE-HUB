@@ -53,8 +53,10 @@ export function SelectionToolbar({ viewer, box, problem, signInHref, onColor, on
   }, [copied])
 
   // Above the selection when there is room, else below it; always inside the window.
+  // (A selection can reach beyond the screen, e.g. "select all": the bar stays on screen.)
   const above = box.top - HEIGHT - GAP >= TOP_BAR
-  const top = above ? box.top - HEIGHT - GAP : Math.min(box.bottom + GAP, window.innerHeight - HEIGHT - GAP)
+  const lowest = Math.max(TOP_BAR, window.innerHeight - HEIGHT - GAP)
+  const top = Math.min(above ? box.top - HEIGHT - GAP : Math.max(TOP_BAR, box.bottom + GAP), lowest)
   const half = width / 2
   const centre = Math.min(Math.max((box.left + box.right) / 2, half + GAP), Math.max(half + GAP, window.innerWidth - half - GAP))
 

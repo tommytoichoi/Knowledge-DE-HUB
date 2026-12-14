@@ -211,6 +211,8 @@ export function AnnotationLayer({ annotations, getRoot, readTexts, layoutKey, pa
     const root = getRoot()
     const selection = document.getSelection()
     if (!root || !selection || selection.isCollapsed || !selection.rangeCount) return null
+    // A leaf is up (a turn, or a corner lifted under the mouse): the pages under it are not at rest.
+    if (root.querySelector('.reader-leaf')) return null
     const range = selection.getRangeAt(0)
     if (!range.intersectsNode(root)) return null
     const ends = selectionAnchors(root, range)

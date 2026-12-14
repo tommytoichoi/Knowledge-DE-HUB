@@ -174,13 +174,14 @@ html[data-reader-theme],
   --gloss: rgb(255 255 255 / 0.32);
   --shade-ink: 24 14 6;
   /* Highlights (RDR-04). --reader-hl-*: behind the text; -swatch: the same colour as a dot
-     or a bar in the controls; --reader-hl-ink: the text on a highlight (≥ 7:1 on all four). */
+     or a bar in the controls (≥ 3:1 on the popover); --reader-hl-ink: the text on a
+     highlight (≥ 7:1 on all four, in every theme). */
   --reader-hl-yellow: #fbe58a;
   --reader-hl-green: #c3e8b4;
   --reader-hl-blue: #c0dbfb;
   --reader-hl-pink: #f9c9de;
-  --reader-hl-yellow-swatch: #dba90a;
-  --reader-hl-green-swatch: #3f9f4a;
+  --reader-hl-yellow-swatch: #a87f00;
+  --reader-hl-green-swatch: #38903f;
   --reader-hl-blue-swatch: #3b82f6;
   --reader-hl-pink-swatch: #e0559a;
   --reader-hl-ink: #2b2420;
@@ -219,8 +220,8 @@ html[data-reader-theme='focus'] {
   --gutter: rgb(0 0 0 / 0.5);
   --gloss: rgb(255 255 255 / 0.07);
   --shade-ink: 0 0 0;
-  --reader-hl-yellow: #6a5310;
-  --reader-hl-green: #2f5a2c;
+  --reader-hl-yellow: #57440b;
+  --reader-hl-green: #2a5128;
   --reader-hl-blue: #254a7c;
   --reader-hl-pink: #6f2c4c;
   --reader-hl-yellow-swatch: #e9c446;
