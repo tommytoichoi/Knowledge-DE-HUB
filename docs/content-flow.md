@@ -150,6 +150,17 @@ Nền plans cục bộ gồm Free/Pro và entitlement hiện hành; account vẫ
 Self sign-up, Google sign-in, màn hình quản trị danh mục gói và mock/public upgrade
 không được coi là hoàn thành chỉ vì API đã có quyền đọc.
 
-Guest cutoff và vận hành gán plan sẽ được chốt theo implementation trước khi nghiệm thu.
-Validation của rollout này đang chờ kết quả test chính; mục nghiệm thu 2026-12-06 ở trên
-là bằng chứng lịch sử của read API trước khi có guest preview.
+**Guest cutoff (đã chốt theo implementation, 2026-12-14).** Ngân sách preview của một cuốn
+sách = `floor(tổng số từ của các chương member đã publish × previewRatio)`. API đi qua các
+chương `member` theo thứ tự và nhận từng block Markdown cấp cao nhất còn nguyên vẹn (đoạn văn,
+list, code block, bảng) cho đến block đầu tiên không còn vừa ngân sách; từ đó trở đi mọi chương
+`member` bị khóa hoàn toàn. Vì chỉ cắt ở ranh giới block nên guest nhận *tối đa* previewRatio,
+thường ít hơn một chút. Chương `preview` luôn trả đủ và không tính vào ngân sách; chương `plan`
+không bao giờ trả body cho guest.
+
+**Gán plan.** Hiện chỉ gán bằng CLI: `admin set-plan --email EMAIL --plan free|pro`. Tài khoản
+mới tự nhận Free qua trigger. API/màn hình quản trị plan thuộc PLN-01.
+
+**Nghiệm thu 2026-12-14.** Test tích hợp với Postgres thật và kiểm tra trên trình duyệt cho
+guest / member / Pro / admin đều đạt; chi tiết ở [feature tickets](feature-tickets.md). Mục
+nghiệm thu 2026-12-06 ở trên là bằng chứng lịch sử của read API trước khi có guest preview.

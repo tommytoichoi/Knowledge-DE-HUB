@@ -212,5 +212,6 @@ chỉnh quyền đọc có hiệu lực thật, không dừng ở một dropdown
 - Upload file/MinIO vẫn hoãn theo yêu cầu. Editor chỉ chèn URL ảnh đã có.
 
 Guest cutoff và contract `access` nằm ở [content-flow](content-flow.md); quyền route
-nằm ở [roles](roles.md). Validation của đợt quyền đọc đang chờ kết quả integration
-và browser chính, không suy từ việc đã có field trong DTO/form.
+nằm ở [roles](roles.md). Quyền đọc phía reader và API admin đã nghiệm thu ngày 2026-12-14
+(xem [feature tickets](feature-tickets.md)); riêng các nút chọn quyền trong editor chưa được
+kiểm tra trên trình duyệt, nên CNT-04 vẫn mở.

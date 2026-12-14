@@ -239,12 +239,24 @@ func TestPublishedContentHTTP(t *testing.T) {
 	for _, mutation := range []struct {
 		sql  string
 		code int
-	}{{"role='admin'", 403}, {"role='user',is_active=false", 401}} {
+	}{{"role='admin'", 403}, {"role='user',is_active=false", 200}} {
 		if _, err := pool.Exec(ctx, fmt.Sprintf("UPDATE users SET %s WHERE email='user@example.com'", mutation.sql)); err != nil {
 			t.Fatal(err)
 		}
-		if w := authRequest(t, router, "GET", paths[0], nil, learner, nil); w.Code != mutation.code {
-			t.Fatal("stale role/active accepted")
+		w := authRequest(t, router, "GET", paths[0], nil, learner, nil)
+		if w.Code != mutation.code {
+			t.Fatalf("stale role/active accepted: %d want %d", w.Code, mutation.code)
+		}
+		if mutation.code != 200 {
+			continue
+		}
+		// Reading routes take an optional session (ADR-0007): a deactivated account is
+		// not signed in any more, so it is served exactly what an anonymous guest gets.
+		if guest := authRequest(t, router, "GET", paths[0], nil, nil, nil); w.Body.String() != guest.Body.String() {
+			t.Fatal("inactive session read more than a guest")
+		}
+		if me := authRequest(t, router, "GET", "/api/v1/auth/me", nil, learner, nil); me.Code != 401 {
+			t.Fatalf("inactive session still signed in: %d", me.Code)
 		}
 	}
 }

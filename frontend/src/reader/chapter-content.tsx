@@ -84,7 +84,9 @@ export const ChapterFlow = memo(function ChapterFlow({
       <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins}>
         {note.body}
       </ReactMarkdown>
-      {note.access?.locked && <div data-block={blockId(slug, Number.MAX_SAFE_INTEGER)}>
+      {/* The spacing lives on the measured block itself: a margin on the card inside it would
+          collapse through this wrapper when measured, then push the card down on the page. */}
+      {note.access?.locked && <div data-block={blockId(slug, Number.MAX_SAFE_INTEGER)} className="not-prose my-6">
         <ReadingGate access={note.access} readingPath={note.readingPath} />
       </div>}
     </div>

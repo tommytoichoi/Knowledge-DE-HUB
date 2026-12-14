@@ -19,7 +19,7 @@
 ## Progress
 
 **F1 · Admins publish books** (needs backend M1 + M2)
-- [ ] CNT-01 Books & chapters admin API — core CRUD done; access fields remain with ACC/PLN
+- [x] CNT-01 Books & chapters admin API — CRUD plus versioned `previewRatio` / `accessLevel`; validated 2026-12-14
 - [x] CNT-02 Admin content screens — Book & cover / Write chapters, live previews and explicit save/publish
 - [ ] CNT-03 Cover designer + image upload — live cover/colours/shape/image URL done; upload pending
 - [ ] CNT-04 Chapter editor — editor/preview/page-source highlight, draft autosave, URL link/image insertion and drag sorting done; access controls and file upload deferred
@@ -36,9 +36,9 @@
 **F3 · Open to the world**
 - [ ] ACCT-01 Self sign-up (email + password)
 - [ ] ACCT-02 Sign in with Google
-- [ ] ACC-01 Access model in the database
-- [ ] ACC-02 Enforce access in the read API
-- [ ] ACC-03 Guest browsing + paywall UI
+- [x] ACC-01 Access model in the database — migration 00005; validated 2026-12-14
+- [x] ACC-02 Enforce access in the read API — guest / member / plan; validated 2026-12-14
+- [x] ACC-03 Guest browsing + paywall UI — gates and route guards; the "Upgrade" button waits for PLN-02
 - [ ] PLN-01 Plans catalog + assignments
 - [ ] PLN-02 Plans page + mock upgrade
 
@@ -85,8 +85,22 @@ Dependency work is limited to guest/member/plan enforcement and local Free/Pro
 entitlement provisioning. It does not imply self sign-up, Google sign-in, full plan
 catalog management, public mock upgrade, billing or the rest of F3 is complete.
 
-Current implementation validation is pending the main integration/browser checks.
-Checkmarks below are updated only when that evidence is supplied.
+**Validation — 2026-12-14.** Checkmarks follow this evidence:
+
+- Backend: `go test -count=1 ./...` against a real Postgres (`TEST_DATABASE_URL`) passes in all
+  9 test packages, including `content_access_test.go` (guest / member / plan, expired and inactive
+  plans) and the migration up/down tests. One stale assertion was corrected: a deactivated account
+  on a reading route is now served as a guest (ADR-0007), not answered with `401`.
+- API matrix on a disposable database: guest gets a locked preview of a `member` chapter and
+  nothing of a `plan` chapter; a Free member reads `member` chapters in full and gets no `plan`
+  body; a Pro reader gets the `plan` body; admins get `403` on reading routes.
+- Browser (Edge, 1366×768), 27 checks across guest / member / Pro / admin: shelf and reader open
+  to guests, the right gate appears, `/me` and `/admin` stay guarded, admins are kept in `/admin`.
+- Found and fixed while checking: the gate card and list blocks were drawn 24px / 9px lower on a
+  page than where they were measured, which clipped the card and cut list lines at page breaks.
+
+Still open: the access controls inside the chapter editor were not exercised in the browser
+(CNT-04), and plans can only be assigned with the CLI (PLN-01, PLN-02).
 
 ## Previous delivery — First-party F1 authoring (2026-12-12)
 

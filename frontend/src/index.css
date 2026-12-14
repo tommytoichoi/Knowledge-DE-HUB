@@ -250,6 +250,25 @@ html[data-reader-theme='focus'] .reader-stage::after {
   --tw-prose-th-borders: var(--border);
   --tw-prose-td-borders: var(--border);
 }
+/*
+ * Pages show absolutely positioned copies of each measured block (reader/paginate.ts). A copy
+ * is its own formatting context, so a child margin that collapses *through* the block in the
+ * measured column stays inside the copy and pushes its text down; page breaks then cut lines
+ * in half. Lists and quotes therefore keep their children's margins inside in both places.
+ * The outermost pair is dropped: it used to collapse into the block's own (larger) margin,
+ * so the spacing you see is unchanged.
+ */
+.reader-prose :is(ul, ol, dl, blockquote)[data-block] {
+  display: flow-root;
+}
+.reader-prose :is(ul, ol, dl, blockquote)[data-block] > :first-child,
+.reader-prose :is(ul, ol)[data-block] > li:first-child > p:first-child {
+  margin-top: 0;
+}
+.reader-prose :is(ul, ol, dl, blockquote)[data-block] > :last-child,
+.reader-prose :is(ul, ol)[data-block] > li:last-child > p:last-child {
+  margin-bottom: 0;
+}
 .reader-prose .reader-dropcap {
   display: flow-root;
 }

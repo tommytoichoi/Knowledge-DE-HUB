@@ -6,7 +6,7 @@ import type { ReadingAccess } from '@/features/content/types'
 export function ReadingGate({ access, readingPath }: { access: ReadingAccess; readingPath?: string }) {
   const { user } = useAuth()
   const signIn = access.reason === 'sign_in'
-  return <section className="not-prose my-6 rounded-2xl border border-primary/25 bg-primary/5 p-5 text-left" aria-label="Reading access">
+  return <section className="rounded-2xl border border-primary/25 bg-primary/5 p-5 text-left" aria-label="Reading access">
     <LockKeyhole className="mb-3 size-5 text-primary" aria-hidden="true" />
     <h2 className="font-display text-2xl leading-tight">
       {signIn ? access.preview ? 'Preview ends here' : 'Sign in to read this chapter' : 'Plan access required'}
