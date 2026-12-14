@@ -23,7 +23,7 @@
 - [ ] ~~BE-14 Admin: content management~~ → moved to [CNT-01](feature-tickets.md)
 - [ ] BE-15 Admin: user management
 - [ ] BE-16 Admin: monitoring v1
-- [ ] BE-17 Tests & CI
+- [x] BE-17 Tests & CI — httptest + real-Postgres integration tests, `-race`, coverage summary in CI (77% of statements on 2026-12-14)
 - [ ] BE-18 API contract with OpenAPI (optional)
 
 ## What the backend must deliver

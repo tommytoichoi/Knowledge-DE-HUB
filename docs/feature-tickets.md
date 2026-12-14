@@ -65,6 +65,19 @@ now (FE only): RDR-01 ─ RDR-02 ;  RDR-05
 Sizes: **S** ≈ an evening · **M** ≈ 2–3 evenings · **L** ≈ a week of evenings.
 Area: **BE** = Go API · **FE** = React · **BE+FE** = both.
 
+## Priority order (decided 2026-12-14)
+
+One reader today, public later: what is used every day comes first, what only matters once the
+hub is public comes later. Work top to bottom; reorder here if the plan changes.
+
+| # | Group | Tickets, in order | Why here |
+|---|---|---|---|
+| 1 | Daily reading | RDR-06 + ANA-01 → RDR-03 → RDR-05 (persist) → RDR-04 | Progress is the base for the bookmark, the library and the stats; events start piling up early |
+| 2 | Dashboard (learn DuckDB) | ANA-02 → ANA-03 → ANA-04 | Real reading data exists by then |
+| 3 | Library & reviews | LIB-01 → RVW-01 → RVW-02 | RVW-01 also feeds "best / worst rated" in the dashboard |
+| 4 | Open to the public | PLN-01 → PLN-02 → ACCT-01 → BE-15 → BE-16 | Only needed once other people use the hub |
+| 5 | Later / waiting | CNT-04 leftovers · CNT-03 upload (needs a storage choice) · ACCT-02 Google (needs an OAuth client) · BE-18 | Low priority or blocked on a decision |
+
 ---
 
 ## Current implementation — Complete F1 except uploads (2026-12-12)

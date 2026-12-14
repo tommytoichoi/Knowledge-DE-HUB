@@ -78,7 +78,7 @@ export const PageFace = memo(function PageFace({ variant, page, index = 0, side,
             />
           </div>
         ) : (
-          <StubContent chapter={page.chapter} index={page.chapterIndex} title={chapterTitle} />
+          <StubContent index={page.chapterIndex} title={chapterTitle} />
         )}
       </div>
       <p
@@ -91,7 +91,7 @@ export const PageFace = memo(function PageFace({ variant, page, index = 0, side,
   )
 })
 
-function StubContent({ chapter, index, title }: { chapter: string; index: number; title: string }) {
+function StubContent({ index, title }: { index: number; title: string }) {
   return (
     <div className="flex h-full flex-col items-start justify-center gap-4" style={{ fontSize: 'var(--reader-font-size)' }}>
       <span className="inline-flex size-11 items-center justify-center rounded-2xl bg-accent text-accent-foreground">
@@ -102,9 +102,8 @@ function StubContent({ chapter, index, title }: { chapter: string; index: number
       </p>
       <h2 className="font-display text-[2.1em] font-medium leading-[1.05] tracking-tight">{title}</h2>
       <p className="max-w-prose text-[0.92em] leading-relaxed text-muted-foreground">
-        This chapter is still blank. Write it as Markdown and it appears here:
+        This chapter is being prepared. Check back soon.
       </p>
-      <code className="rounded-lg bg-muted px-2.5 py-1.5 font-mono text-[0.75em]">content/{chapter}.md</code>
     </div>
   )
 }

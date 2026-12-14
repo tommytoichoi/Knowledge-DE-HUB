@@ -48,7 +48,16 @@ jobs:
           fi
       - run: test -z "$(gofmt -l .)" || (gofmt -l . && echo "Run gofmt" && exit 1)
       - run: go vet ./...
-      - run: go test -race ./...
+      - run: go test -race -coverpkg=./... -coverprofile=coverage.out ./...
+      - name: Coverage report
+        run: |
+          {
+            echo '### Backend test coverage'
+            echo '```'
+            go tool cover -func=coverage.out | tail -n 1
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          go tool cover -func=coverage.out | tail -n 1
       - run: go build -o bin/api ./cmd/api && go build -o bin/migrate ./cmd/migrate && go build -o bin/admin ./cmd/admin && go build -o bin/ingest ./cmd/ingest
 
   frontend:
