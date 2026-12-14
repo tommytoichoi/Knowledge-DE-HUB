@@ -11,6 +11,83 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const deleteBookmark = `-- name: DeleteBookmark :one
+WITH target AS (
+  SELECT id FROM published_books WHERE slug = $1
+), gone AS (
+  DELETE FROM bookmarks
+  WHERE user_id = $2::uuid AND book_id IN (SELECT id FROM target)
+)
+SELECT t.id AS book_id FROM target t
+`
+
+type DeleteBookmarkParams struct {
+	BookSlug string
+	UserID   pgtype.UUID
+}
+
+// Returns the book id when the book is published, whether or not a bookmark was
+// there to delete, and no row when the book is unknown or not published. A DELETE
+// inside WITH always runs, even though the final SELECT does not read from it.
+func (q *Queries) DeleteBookmark(ctx context.Context, arg DeleteBookmarkParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, deleteBookmark, arg.BookSlug, arg.UserID)
+	var book_id pgtype.UUID
+	err := row.Scan(&book_id)
+	return book_id, err
+}
+
+const getBookmark = `-- name: GetBookmark :one
+
+SELECT (c.id IS NOT NULL)::boolean AS has_bookmark,
+       b.slug AS book_slug,
+       COALESCE(c.slug, '')::text AS chapter_slug, COALESCE(c.title, '')::text AS chapter_title,
+       COALESCE(m.block_id, '')::text AS block_id, COALESCE(m.char_offset, 0)::integer AS char_offset,
+       m.updated_at
+FROM published_books b
+LEFT JOIN bookmarks m ON m.book_id = b.id AND m.user_id = $1
+LEFT JOIN published_chapters c ON c.id = m.chapter_id AND c.book_id = b.id
+WHERE b.slug = $2
+`
+
+type GetBookmarkParams struct {
+	UserID   pgtype.UUID
+	BookSlug string
+}
+
+type GetBookmarkRow struct {
+	HasBookmark  bool
+	BookSlug     string
+	ChapterSlug  string
+	ChapterTitle string
+	BlockID      string
+	CharOffset   int32
+	UpdatedAt    pgtype.Timestamptz
+}
+
+// Bookmark ribbon (RDR-03): one row per (user, book), separate from reading_progress.
+// The published book is the left side of both LEFT JOINs, so the result tells three
+// cases apart in one read:
+//
+//	no row              -> the book is unknown or not published
+//	has_bookmark false  -> the book is fine, but there is nothing to show
+//	has_bookmark true   -> the bookmark, on a chapter that is published right now
+//
+// COALESCE only fills the columns of the "nothing to show" row; they are not used.
+func (q *Queries) GetBookmark(ctx context.Context, arg GetBookmarkParams) (GetBookmarkRow, error) {
+	row := q.db.QueryRow(ctx, getBookmark, arg.UserID, arg.BookSlug)
+	var i GetBookmarkRow
+	err := row.Scan(
+		&i.HasBookmark,
+		&i.BookSlug,
+		&i.ChapterSlug,
+		&i.ChapterTitle,
+		&i.BlockID,
+		&i.CharOffset,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const insertReadingEvents = `-- name: InsertReadingEvents :exec
 WITH e AS (
   SELECT unnest($3::text[])    AS book_slug,
@@ -105,6 +182,64 @@ func (q *Queries) ListReadingProgress(ctx context.Context, userID pgtype.UUID) (
 		return nil, err
 	}
 	return items, nil
+}
+
+const upsertBookmark = `-- name: UpsertBookmark :one
+WITH target AS (
+  SELECT b.id AS book_id, c.id AS chapter_id, b.slug AS book_slug,
+         c.slug AS chapter_slug, c.title AS chapter_title
+  FROM published_books b
+  JOIN published_chapters c ON c.book_id = b.id
+  WHERE b.slug = $1 AND c.slug = $2
+), saved AS (
+  INSERT INTO bookmarks (user_id, book_id, chapter_id, block_id, char_offset)
+  SELECT $3::uuid, t.book_id, t.chapter_id, $4::text, $5::integer
+  FROM target t
+  ON CONFLICT (user_id, book_id) DO UPDATE SET chapter_id = EXCLUDED.chapter_id, block_id = EXCLUDED.block_id,
+    char_offset = EXCLUDED.char_offset
+  RETURNING block_id, char_offset, updated_at
+)
+SELECT t.book_slug, t.chapter_slug, t.chapter_title, s.block_id, s.char_offset, s.updated_at
+FROM saved s CROSS JOIN target t
+`
+
+type UpsertBookmarkParams struct {
+	BookSlug    string
+	ChapterSlug string
+	UserID      pgtype.UUID
+	BlockID     string
+	CharOffset  int32
+}
+
+type UpsertBookmarkRow struct {
+	BookSlug     string
+	ChapterSlug  string
+	ChapterTitle string
+	BlockID      string
+	CharOffset   int32
+	UpdatedAt    pgtype.Timestamptz
+}
+
+// Same shape as UpsertReadingProgress: resolve the slugs and write in one statement.
+// No published target = no row returned.
+func (q *Queries) UpsertBookmark(ctx context.Context, arg UpsertBookmarkParams) (UpsertBookmarkRow, error) {
+	row := q.db.QueryRow(ctx, upsertBookmark,
+		arg.BookSlug,
+		arg.ChapterSlug,
+		arg.UserID,
+		arg.BlockID,
+		arg.CharOffset,
+	)
+	var i UpsertBookmarkRow
+	err := row.Scan(
+		&i.BookSlug,
+		&i.ChapterSlug,
+		&i.ChapterTitle,
+		&i.BlockID,
+		&i.CharOffset,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const upsertReadingProgress = `-- name: UpsertReadingProgress :one

@@ -195,3 +195,40 @@ Migration `00006` thêm hai bảng; module backend là `internal/modules/reading
 
 Việc còn mở trước khi mở công khai: `POST /events` chưa có giới hạn tần suất và chưa có chính sách
 xóa dữ liệu cũ; chưa phát hiện người đọc "treo máy" (tab mở nhưng không thao tác vẫn cộng giây).
+
+## Bookmark ribbon (RDR-03 — 2026-12-14)
+
+Migration `00007` thêm bảng `bookmarks` (một dòng cho mỗi (user, sách)); code backend nằm chung module
+`internal/modules/reading`, client ở `frontend/src/features/bookmark`.
+
+| Endpoint | Ý nghĩa |
+|---|---|
+| `GET /api/v1/me/books/{slug}/bookmark` | `200` kèm bookmark; `204` khi chưa có, hoặc chương được đánh dấu đang không published; `404` khi sách không tồn tại/chưa published |
+| `PUT /api/v1/me/books/{slug}/bookmark` | Đặt hoặc dời: `{chapterSlug, blockId, offset}`; `404` nếu chương không thuộc sách hoặc chưa published |
+| `DELETE /api/v1/me/books/{slug}/bookmark` | Gỡ; `204` dù trước đó có bookmark hay không |
+
+Cả ba chỉ dành cho learner (guest `401`, admin `403`) và trả `Cache-Control: private, no-store`.
+Item trả về: `{bookSlug, chapterSlug, chapterTitle, blockId, offset, updatedAt}`.
+
+- **Bookmark khác tiến độ đọc.** Tiến độ tự chạy theo người đọc; bookmark chỉ đổi khi người đọc tự đặt,
+  dời hoặc gỡ. Mở lại sách vẫn về vị trí đang đọc, còn ribbon dẫn về đoạn đã đánh dấu.
+- **Cũng là content anchor**, nên đặt ở Scroll rồi sang Pages (hay đổi cỡ chữ, cửa sổ) vẫn mở đúng block.
+  `PUT` kiểm tra giống tiến độ: `offset` nguyên ≥ 0, `blockId` 1–200 ký tự, field lạ (kể cả `percent`) bị `400`.
+- **Ribbon ở Pages** treo ở gáy sách: nhạt và ngắn khi chưa có bookmark (bấm hoặc kéo xuống để đặt
+  vào trang đang mở); dài khi trang đang mở là trang được đánh dấu (bấm để mở bảng "Remove bookmark",
+  hoặc kéo lên để gỡ); ngắn và đậm khi bookmark ở trang khác (bấm thì sách lật tới đó theo thứ tự trang,
+  nút nhỏ bên dưới để dời bookmark về trang đang mở).
+- **Ở Scroll** cùng ribbon đó nằm cạnh cột chữ và đánh dấu block đầu tiên dưới thanh trên cùng; block
+  được đánh dấu có dấu nhỏ bên lề.
+- **Chương chưa viết không đánh dấu được.** Trang đôi gồm một trang có chữ và một trang "coming soon"
+  thì đánh dấu trang có chữ; trang chỉ có "coming soon" thì ribbon báo "this chapter is not written yet".
+- **Guest** vẫn thấy ribbon; bấm vào hiện "Sign in to keep your place" với link `/login?redirect=…` về
+  đúng chương đang đọc, và không gọi API bookmark. **Admin** không có ribbon trong bản xem thử.
+- Lưu là optimistic: ribbon đổi ngay, nếu server từ chối thì trả về trạng thái cũ kèm một thông báo ngắn.
+- Bỏ published một chương thì bookmark trên chương đó bị ẩn (`204`) chứ không bị xóa; xóa chương, sách
+  hoặc tài khoản thì bookmark bị xóa theo.
+
+Việc còn mở: server không đối chiếu `blockId` với block thật của chương (nếu admin sửa bài làm mất
+block, reader lùi về block gần nhất phía trước, giống tiến độ đọc; trường hợp này chưa được thử trên
+trình duyệt); bookmark chưa hiện ở kệ sách hay `/me`; ở Scroll, dấu bên lề bị thanh trên cùng che khi
+block bắt đầu phía trên nó.

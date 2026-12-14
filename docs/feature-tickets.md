@@ -28,7 +28,7 @@
 **F2 · Reader v2** (RDR-01, 02, 05 can start **now**, frontend only)
 - [x] RDR-01 Pagination engine + content anchors
 - [x] RDR-02 Page-flip animation + sequential TOC jumps
-- [ ] RDR-03 Bookmark ribbon
+- [x] RDR-03 Bookmark ribbon — one ribbon per learner per book, stored as a content anchor; Pages and Scroll; validated 2026-12-14
 - [ ] RDR-04 Highlights & notes
 - [ ] RDR-05 Reading settings (themes, fonts)
 - [x] RDR-06 Reading progress & "continue reading" — saved per book as a content anchor, resume, Continue cards on the shelf and `/me`; validated 2026-12-14

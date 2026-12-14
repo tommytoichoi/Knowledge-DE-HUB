@@ -3,26 +3,33 @@ import { blockId, blockIndexOf } from './anchors'
 import type { ContentAnchor, ScrollPosition } from './types'
 
 /** Text above this line is under the sticky top bar (56px) or about to be. */
-const READING_LINE = 72
+export const READING_LINE = 72
 
 /** The chapter's blocks: direct children of the flow, so nothing nested or hidden is picked up. */
 function blocksOf(flow: HTMLElement): HTMLElement[] {
   return Array.from(flow.children).filter((el): el is HTMLElement => el instanceof HTMLElement && Boolean(el.dataset.block))
 }
 
-/** Viewport y of an anchor: the line that holds its character, else the top of its block. */
-function anchorTop(flow: HTMLElement, anchor: ContentAnchor): number | null {
+/**
+ * The block an anchor points into, and the offset to use inside it. After an edit of the
+ * chapter the block may be gone: then the nearest earlier block, at worst the chapter opener.
+ */
+export function anchorBlock(flow: HTMLElement, anchor: ContentAnchor): { el: HTMLElement; offset: number } | null {
   const blocks = blocksOf(flow)
-  let el = blocks.find((b) => b.dataset.block === anchor.blockId)
-  let offset = anchor.offset
-  if (!el) {
-    // the chapter was edited: nearest earlier block, at worst the chapter opener
-    const parsed = blockIndexOf(anchor.blockId)
-    const index = Number.isNaN(parsed) ? -1 : parsed
-    for (const b of blocks) if (blockIndexOf(b.dataset.block ?? '') <= index) el = b
-    offset = 0
-  }
-  if (!el) return null
+  const exact = blocks.find((b) => b.dataset.block === anchor.blockId)
+  if (exact) return { el: exact, offset: anchor.offset }
+  const parsed = blockIndexOf(anchor.blockId)
+  const index = Number.isNaN(parsed) ? -1 : parsed
+  let el: HTMLElement | undefined
+  for (const b of blocks) if (blockIndexOf(b.dataset.block ?? '') <= index) el = b
+  return el ? { el, offset: 0 } : null
+}
+
+/** Viewport y of an anchor: the line that holds its character, else the top of its block. */
+export function anchorTop(flow: HTMLElement, anchor: ContentAnchor): number | null {
+  const found = anchorBlock(flow, anchor)
+  if (!found) return null
+  const { el, offset } = found
   if (offset > 0) {
     const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
     let chars = 0

@@ -1,4 +1,4 @@
-// Package impl stores reading progress and reading events using sqlc and pgx.
+// Package impl stores reading progress, bookmarks and reading events using sqlc and pgx.
 package impl
 
 import (
@@ -54,6 +54,58 @@ func (r *ReadingRepositoryImpl) SaveProgress(ctx context.Context, params reposit
 		return entity.Progress{}, postgres.WrapError("save reading progress", err)
 	}
 	return progressEntity(row), nil
+}
+
+func (r *ReadingRepositoryImpl) GetBookmark(ctx context.Context, userID, bookSlug string) (entity.Bookmark, bool, error) {
+	id, err := postgres.UUID(userID)
+	if err != nil {
+		return entity.Bookmark{}, false, postgres.WrapError("parse user id", err)
+	}
+	row, err := r.queries.GetBookmark(ctx, dbgen.GetBookmarkParams{UserID: id, BookSlug: bookSlug})
+	// No row at all means the book is not published: WrapError makes that ErrNotFound.
+	if err != nil {
+		return entity.Bookmark{}, false, postgres.WrapError("get bookmark", err)
+	}
+	// The book exists but there is nothing to show. That is a normal answer, not an
+	// error, so it travels in the bool ("comma ok" style, like a map lookup).
+	if !row.HasBookmark {
+		return entity.Bookmark{}, false, nil
+	}
+	return entity.Bookmark{
+		BookSlug: row.BookSlug, ChapterSlug: row.ChapterSlug, ChapterTitle: row.ChapterTitle,
+		BlockID: row.BlockID, Offset: row.CharOffset, UpdatedAt: row.UpdatedAt.Time,
+	}, true, nil
+}
+
+func (r *ReadingRepositoryImpl) SaveBookmark(ctx context.Context, params repository.SaveBookmarkParams) (entity.Bookmark, error) {
+	id, err := postgres.UUID(params.UserID)
+	if err != nil {
+		return entity.Bookmark{}, postgres.WrapError("parse user id", err)
+	}
+	row, err := r.queries.UpsertBookmark(ctx, dbgen.UpsertBookmarkParams{
+		UserID: id, BookSlug: params.BookSlug, ChapterSlug: params.ChapterSlug,
+		BlockID: params.BlockID, CharOffset: params.Offset,
+	})
+	// As in SaveProgress: no row means the target is not published.
+	if err != nil {
+		return entity.Bookmark{}, postgres.WrapError("save bookmark", err)
+	}
+	return entity.Bookmark{
+		BookSlug: row.BookSlug, ChapterSlug: row.ChapterSlug, ChapterTitle: row.ChapterTitle,
+		BlockID: row.BlockID, Offset: row.CharOffset, UpdatedAt: row.UpdatedAt.Time,
+	}, nil
+}
+
+func (r *ReadingRepositoryImpl) DeleteBookmark(ctx context.Context, userID, bookSlug string) error {
+	id, err := postgres.UUID(userID)
+	if err != nil {
+		return postgres.WrapError("parse user id", err)
+	}
+	// The query answers with the book id when the book is published, even if there
+	// was no bookmark to remove. Only the error matters here, so the id is dropped
+	// with the blank identifier "_".
+	_, err = r.queries.DeleteBookmark(ctx, dbgen.DeleteBookmarkParams{UserID: id, BookSlug: bookSlug})
+	return postgres.WrapError("delete bookmark", err)
 }
 
 func (r *ReadingRepositoryImpl) InsertEvents(ctx context.Context, batch entity.EventBatch) error {

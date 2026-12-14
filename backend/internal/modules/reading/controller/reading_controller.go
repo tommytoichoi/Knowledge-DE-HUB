@@ -1,4 +1,4 @@
-// Package controller serves the reading progress and reading event endpoints.
+// Package controller serves the reading progress, bookmark and reading event endpoints.
 package controller
 
 import (
@@ -22,6 +22,9 @@ func NewReadingController(service service.ReadingService) *ReadingController {
 func (c *ReadingController) RegisterMe(r chi.Router) {
 	r.Get("/progress", c.ListProgress)
 	r.Put("/books/{slug}/progress", c.SaveProgress)
+	r.Get("/books/{slug}/bookmark", c.GetBookmark)
+	r.Put("/books/{slug}/bookmark", c.SaveBookmark)
+	r.Delete("/books/{slug}/bookmark", c.DeleteBookmark)
 }
 
 // ListProgress handles GET /api/v1/me/progress.
@@ -47,6 +50,52 @@ func (c *ReadingController) SaveProgress(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writePrivate(w, out)
+}
+
+// GetBookmark handles GET /api/v1/me/books/{slug}/bookmark.
+//
+// "No bookmark" is answered with 204 No Content and not 404: the reader asks on
+// every open, and a browser logs each 404 as an error in its console. 404 is kept
+// for a book that does not exist or is not published.
+func (c *ReadingController) GetBookmark(w http.ResponseWriter, r *http.Request) {
+	out, found, err := c.service.GetBookmark(r.Context(), userID(r), chi.URLParam(r, "slug"))
+	if err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	if !found {
+		// The empty answer is private too: it must not be cached and replayed after
+		// the reader places a bookmark.
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	writePrivate(w, out)
+}
+
+// SaveBookmark handles PUT /api/v1/me/books/{slug}/bookmark.
+func (c *ReadingController) SaveBookmark(w http.ResponseWriter, r *http.Request) {
+	var in dto.SaveBookmarkRequest
+	if err := httpx.ReadJSON(w, r, &in); err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	out, err := c.service.SaveBookmark(r.Context(), userID(r), chi.URLParam(r, "slug"), in)
+	if err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	writePrivate(w, out)
+}
+
+// DeleteBookmark handles DELETE /api/v1/me/books/{slug}/bookmark. It answers 204
+// whether or not a bookmark existed, so repeating the request is harmless.
+func (c *ReadingController) DeleteBookmark(w http.ResponseWriter, r *http.Request) {
+	if err := c.service.DeleteBookmark(r.Context(), userID(r), chi.URLParam(r, "slug")); err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // RecordEvents handles POST /api/v1/events for guests and learners. The app puts

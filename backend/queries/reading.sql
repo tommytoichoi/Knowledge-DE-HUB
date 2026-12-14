@@ -51,3 +51,54 @@ JOIN published_books b ON b.slug = e.book_slug
 LEFT JOIN published_chapters c ON c.book_id = b.id AND c.slug = e.chapter_slug
 WHERE e.chapter_slug = '' OR c.id IS NOT NULL
 ORDER BY e.ord;
+
+-- Bookmark ribbon (RDR-03): one row per (user, book), separate from reading_progress.
+
+-- The published book is the left side of both LEFT JOINs, so the result tells three
+-- cases apart in one read:
+--   no row              -> the book is unknown or not published
+--   has_bookmark false  -> the book is fine, but there is nothing to show
+--   has_bookmark true   -> the bookmark, on a chapter that is published right now
+-- COALESCE only fills the columns of the "nothing to show" row; they are not used.
+-- name: GetBookmark :one
+SELECT (c.id IS NOT NULL)::boolean AS has_bookmark,
+       b.slug AS book_slug,
+       COALESCE(c.slug, '')::text AS chapter_slug, COALESCE(c.title, '')::text AS chapter_title,
+       COALESCE(m.block_id, '')::text AS block_id, COALESCE(m.char_offset, 0)::integer AS char_offset,
+       m.updated_at
+FROM published_books b
+LEFT JOIN bookmarks m ON m.book_id = b.id AND m.user_id = sqlc.arg(user_id)
+LEFT JOIN published_chapters c ON c.id = m.chapter_id AND c.book_id = b.id
+WHERE b.slug = sqlc.arg(book_slug);
+
+-- Same shape as UpsertReadingProgress: resolve the slugs and write in one statement.
+-- No published target = no row returned.
+-- name: UpsertBookmark :one
+WITH target AS (
+  SELECT b.id AS book_id, c.id AS chapter_id, b.slug AS book_slug,
+         c.slug AS chapter_slug, c.title AS chapter_title
+  FROM published_books b
+  JOIN published_chapters c ON c.book_id = b.id
+  WHERE b.slug = sqlc.arg(book_slug) AND c.slug = sqlc.arg(chapter_slug)
+), saved AS (
+  INSERT INTO bookmarks (user_id, book_id, chapter_id, block_id, char_offset)
+  SELECT sqlc.arg(user_id)::uuid, t.book_id, t.chapter_id, sqlc.arg(block_id)::text, sqlc.arg(char_offset)::integer
+  FROM target t
+  ON CONFLICT (user_id, book_id) DO UPDATE SET chapter_id = EXCLUDED.chapter_id, block_id = EXCLUDED.block_id,
+    char_offset = EXCLUDED.char_offset
+  RETURNING block_id, char_offset, updated_at
+)
+SELECT t.book_slug, t.chapter_slug, t.chapter_title, s.block_id, s.char_offset, s.updated_at
+FROM saved s CROSS JOIN target t;
+
+-- Returns the book id when the book is published, whether or not a bookmark was
+-- there to delete, and no row when the book is unknown or not published. A DELETE
+-- inside WITH always runs, even though the final SELECT does not read from it.
+-- name: DeleteBookmark :one
+WITH target AS (
+  SELECT id FROM published_books WHERE slug = sqlc.arg(book_slug)
+), gone AS (
+  DELETE FROM bookmarks
+  WHERE user_id = sqlc.arg(user_id)::uuid AND book_id IN (SELECT id FROM target)
+)
+SELECT t.id AS book_id FROM target t;

@@ -72,16 +72,7 @@ func (s *ReadingServiceImpl) SaveProgress(ctx context.Context, userID, bookSlug 
 		return dto.Progress{}, apperr.ErrUnauthorized
 	}
 	v := apperr.NewValidation()
-	if in.ChapterSlug == "" {
-		v.Add("chapterSlug", "is required")
-	}
-	// len(s) counts bytes; RuneCountInString counts characters, like length() in PostgreSQL.
-	if n := utf8.RuneCountInString(in.BlockID); n < 1 || n > maxBlockIDChars || strings.ContainsFunc(in.BlockID, unicode.IsControl) {
-		v.Add("blockId", "must be 1 to 200 characters, without control characters")
-	}
-	if in.Offset == nil || *in.Offset < 0 || *in.Offset > math.MaxInt32 {
-		v.Add("offset", "must be a whole number from 0 to 2147483647")
-	}
+	validateAnchor(v, in.ChapterSlug, in.BlockID, in.Offset)
 	if in.Percent == nil || *in.Percent < 0 || *in.Percent > 100 {
 		v.Add("percent", "must be a number from 0 to 100")
 	}
@@ -101,6 +92,76 @@ func (s *ReadingServiceImpl) SaveProgress(ctx context.Context, userID, bookSlug 
 		return dto.Progress{}, err
 	}
 	return progressDTO(saved), nil
+}
+
+// validateAnchor checks the three fields that a reading position and a bookmark
+// share. v is a pointer, so the problems added here are seen by the caller.
+func validateAnchor(v *apperr.Validation, chapterSlug, blockID string, offset *int64) {
+	if chapterSlug == "" {
+		v.Add("chapterSlug", "is required")
+	}
+	// len(s) counts bytes; RuneCountInString counts characters, like length() in PostgreSQL.
+	if n := utf8.RuneCountInString(blockID); n < 1 || n > maxBlockIDChars || strings.ContainsFunc(blockID, unicode.IsControl) {
+		v.Add("blockId", "must be 1 to 200 characters, without control characters")
+	}
+	if offset == nil || *offset < 0 || *offset > math.MaxInt32 {
+		v.Add("offset", "must be a whole number from 0 to 2147483647")
+	}
+}
+
+func bookmarkDTO(b entity.Bookmark) dto.Bookmark {
+	return dto.Bookmark{
+		BookSlug: b.BookSlug, ChapterSlug: b.ChapterSlug, ChapterTitle: b.ChapterTitle,
+		BlockID: b.BlockID, Offset: b.Offset, UpdatedAt: b.UpdatedAt,
+	}
+}
+
+func (s *ReadingServiceImpl) GetBookmark(ctx context.Context, userID, bookSlug string) (dto.Bookmark, bool, error) {
+	if userID == "" {
+		return dto.Bookmark{}, false, apperr.ErrUnauthorized
+	}
+	// A slug that breaks the slug rule cannot belong to any book.
+	if !slugPattern.MatchString(bookSlug) {
+		return dto.Bookmark{}, false, apperr.ErrNotFound
+	}
+	bookmark, found, err := s.repo.GetBookmark(ctx, userID, bookSlug)
+	if err != nil || !found {
+		return dto.Bookmark{}, false, err
+	}
+	return bookmarkDTO(bookmark), true, nil
+}
+
+func (s *ReadingServiceImpl) SaveBookmark(ctx context.Context, userID, bookSlug string, in dto.SaveBookmarkRequest) (dto.Bookmark, error) {
+	if userID == "" {
+		return dto.Bookmark{}, apperr.ErrUnauthorized
+	}
+	v := apperr.NewValidation()
+	validateAnchor(v, in.ChapterSlug, in.BlockID, in.Offset)
+	if err := v.Err(); err != nil {
+		return dto.Bookmark{}, err
+	}
+	if !slugPattern.MatchString(bookSlug) || !slugPattern.MatchString(in.ChapterSlug) {
+		return dto.Bookmark{}, apperr.ErrNotFound
+	}
+	// As with progress, reading access tiers are not checked: an anchor reveals no content.
+	saved, err := s.repo.SaveBookmark(ctx, repository.SaveBookmarkParams{
+		UserID: userID, BookSlug: bookSlug, ChapterSlug: in.ChapterSlug,
+		BlockID: in.BlockID, Offset: int32(*in.Offset),
+	})
+	if err != nil {
+		return dto.Bookmark{}, err
+	}
+	return bookmarkDTO(saved), nil
+}
+
+func (s *ReadingServiceImpl) DeleteBookmark(ctx context.Context, userID, bookSlug string) error {
+	if userID == "" {
+		return apperr.ErrUnauthorized
+	}
+	if !slugPattern.MatchString(bookSlug) {
+		return apperr.ErrNotFound
+	}
+	return s.repo.DeleteBookmark(ctx, userID, bookSlug)
 }
 
 func (s *ReadingServiceImpl) RecordEvents(ctx context.Context, userID string, in dto.EventBatch) error {

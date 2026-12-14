@@ -3,6 +3,8 @@ import { getRouteApi, Link } from '@tanstack/react-router'
 import { ArrowLeft, ArrowRight, BookOpen, FilePlus2, LockKeyhole, PanelLeftClose, PanelLeftOpen, ScrollText, X } from 'lucide-react'
 import { AccountMenu } from '@/components/account-menu'
 import { ApiStatus } from '@/components/api-status'
+import { useReaderBookmark } from '@/features/bookmark/queries'
+import { ScrollBookmark, ScrollBookmarkMark, type ScrollJump } from '@/features/bookmark/scroll-bookmark'
 import type { Chapter, Note, ReaderBook as ShelfBook } from '@/features/content/types'
 import { useBook, useBookChapters, useChapter } from '@/features/content/queries'
 import { lockedChapterNote } from '@/features/content/api'
@@ -14,6 +16,7 @@ import type { ProgressItem } from '@/features/progress/types'
 import { useReadingEvents } from '@/features/progress/use-reading-events'
 import { useReadingProgress } from '@/features/progress/use-reading-progress'
 import { cn } from '@/lib/utils'
+import { chapterStart } from '@/reader/anchors'
 import { ChapterFlow } from '@/reader/chapter-content'
 import { PagedReader } from '@/reader/paged-reader'
 import { pad2 } from '@/reader/prose'
@@ -109,9 +112,12 @@ function BookReader({ book, saved }: { book: ShelfBook; saved: ProgressItem | nu
   const events = useReadingEvents(book.slug, chapter.written ? chapter.slug : null, chapter.written && !chapter.access?.locked)
   const reportProgress = progress.report
   const setChapterEnds = events.setEnds
+  /** Scroll mode: the bookmark's passage in another chapter, until that chapter has opened at it. */
+  const pendingJump = useRef<ContentAnchor | null>(null)
   const track = useCallback(
     (anchor: ContentAnchor, percent: number, chapterEnds: readonly string[]) => {
       position.current = anchor
+      if (pendingJump.current?.chapter === anchor.chapter) pendingJump.current = null
       setChapterEnds(chapterEnds)
       // A "coming soon" page is not a place to come back to: the saved position stays on the
       // last passage with text (Scroll mode never reports these pages at all).
@@ -132,12 +138,36 @@ function BookReader({ book, saved }: { book: ShelfBook; saved: ProgressItem | nu
   // Another chapter was chosen (contents, previous/next, back): it starts at its beginning.
   useEffect(() => {
     if (position.current && position.current.chapter !== chapter.slug) position.current = null
+    if (pendingJump.current && pendingJump.current.chapter !== chapter.slug) pendingJump.current = null
   }, [chapter.slug])
   // Pages ⇄ Scroll shows the same passage again: its first report is not a change either.
   // (A layout effect, so it runs before the new layout reports from its own effects.)
   useLayoutEffect(() => {
     baseline.current = true
   }, [settings.layout])
+
+  // Bookmark ribbon (RDR-03). Pages mode works on the book itself (PagedReader); Scroll mode
+  // marks the passage at the top of the screen and scrolls back to it.
+  const bookmark = useReaderBookmark(book, chapter.slug)
+  const [markOnScreen, setMarkOnScreen] = useState(false)
+  const [scrollJump, setScrollJump] = useState<ScrollJump | null>(null)
+  const placeMarkHere = () => {
+    const here = position.current
+    // An unwritten chapter is refused by the ribbon itself (it is not a place to mark).
+    bookmark?.place(here && here.chapter === chapter.slug ? here : chapterStart(chapter.slug))
+  }
+  const goToMark = () => {
+    const anchor = bookmark?.anchor
+    if (!anchor) return
+    if (anchor.chapter === chapter.slug) setScrollJump((j) => ({ anchor, id: (j?.id ?? 0) + 1 }))
+    else {
+      pendingJump.current = anchor
+      void navigate({ search: { chapter: anchor.chapter }, resetScroll: false })
+    }
+  }
+  // The text column of a written chapter has these side margins; other cards have 24px or more.
+  const hasText = chapter.written && (!chapter.access?.locked || chapter.access.preview)
+  const scrollGutter = hasText ? `clamp(20px, 5vw, ${MARGIN_PX[settings.margins] + 16}px)` : '24px'
 
   const vars = {
     '--reader-font': FONT_STACK[settings.font],
@@ -234,6 +264,7 @@ function BookReader({ book, saved }: { book: ShelfBook; saved: ProgressItem | nu
             onChapterInView={onChapterInView}
             initialAnchor={position.current}
             onPositionChange={onPagedPosition}
+            bookmark={bookmark}
             typography={typography}
             margins={settings.margins}
             reducedMotion={reducedMotion}
@@ -243,7 +274,15 @@ function BookReader({ book, saved }: { book: ShelfBook; saved: ProgressItem | nu
         <div className="mx-auto grid w-full max-w-7xl gap-6 px-4 py-6 sm:px-6 lg:grid-cols-[300px_minmax(0,1fr)] lg:py-10">
           <ChapterSidebar book={book} activeIndex={index} className="reader-chrome lg:sticky lg:top-20" />
           <main className="min-w-0 space-y-6">
-            <ScrollChapter book={book} chapter={chapter} index={index} margins={settings.margins} initialAnchor={position.current} onPosition={onScrollPosition} />
+            <div className="relative" style={{ '--reader-gutter': scrollGutter } as CSSProperties}>
+              {bookmark && <ScrollBookmark bookmark={bookmark} chapterSlug={chapter.slug} onScreen={markOnScreen} onPlace={placeMarkHere} onGo={goToMark} />}
+              <ScrollChapter
+                book={book} chapter={chapter} index={index} margins={settings.margins}
+                initialAnchor={pendingJump.current?.chapter === chapter.slug ? pendingJump.current : position.current}
+                onPosition={onScrollPosition}
+                mark={bookmark?.anchor ?? null} jump={scrollJump} reducedMotion={reducedMotion} onMarkOnScreen={setMarkOnScreen}
+              />
+            </div>
             <ChapterPager book={book} index={index} />
           </main>
         </div>
@@ -371,10 +410,18 @@ function BookPages(props: Omit<ComponentProps<typeof PagedReader>, 'notes'>) {
   if (chapters.pending) return <ContentLoading label="Loading chapters…" />
   return <PagedReader {...props} notes={chapters.notes} />
 }
-function ScrollChapter({ book, chapter, index, margins, initialAnchor, onPosition }: {
+interface ScrollMarkProps {
+  /** The bookmark's passage, wherever it is in the book. */
+  mark: ContentAnchor | null
+  jump: ScrollJump | null
+  reducedMotion: boolean
+  onMarkOnScreen: (onScreen: boolean) => void
+}
+
+function ScrollChapter({ book, chapter, index, margins, initialAnchor, onPosition, ...markProps }: {
   book: ShelfBook; chapter: Chapter; index: number; margins: keyof typeof MARGIN_PX
   initialAnchor: ContentAnchor | null; onPosition: (position: ScrollPosition) => void
-}) {
+} & ScrollMarkProps) {
   const query = useChapter(book.slug, chapter.slug, chapter.written && (!chapter.access?.locked || chapter.access.preview))
   if (chapter.access?.locked && !chapter.access.preview) return <article className="bento reader-column px-6 py-8 sm:px-10">
     <ChapterFlow slug={chapter.slug} index={index} note={lockedChapterNote(book.slug, chapter)} />
@@ -383,17 +430,21 @@ function ScrollChapter({ book, chapter, index, margins, initialAnchor, onPositio
   if (query.error) return <ContentError error={query.error} retry={() => { void query.refetch() }} />
   if (query.isPending || !query.data) return <ContentLoading label="Loading chapter…" />
   return <article className="bento reader-column py-8 sm:py-12" style={{ paddingInline: `clamp(20px, 5vw, ${MARGIN_PX[margins] + 16}px)` }}>
-    <ScrollFlow key={chapter.slug} slug={chapter.slug} index={index} note={query.data} initialAnchor={initialAnchor} onPosition={onPosition} />
+    <ScrollFlow key={chapter.slug} slug={chapter.slug} index={index} note={query.data} initialAnchor={initialAnchor} onPosition={onPosition} {...markProps} />
   </article>
 }
 
 /** The chapter text of scroll mode. Mounted once per chapter, when its text is there. */
-function ScrollFlow({ slug, index, note, initialAnchor, onPosition }: {
+function ScrollFlow({ slug, index, note, initialAnchor, onPosition, mark, jump, reducedMotion, onMarkOnScreen }: {
   slug: string; index: number; note: Note
   initialAnchor: ContentAnchor | null; onPosition: (position: ScrollPosition) => void
-}) {
+} & ScrollMarkProps) {
   const flow = useRef<HTMLDivElement | null>(null)
   const setFlow = useCallback((el: HTMLDivElement | null) => { flow.current = el }, [])
   useScrollPosition(flow, slug, initialAnchor, onPosition)
-  return <ChapterFlow slug={slug} index={index} note={note} flowRef={setFlow} className="mx-auto max-w-[72ch]" />
+  // The box around the text column also carries the bookmark's marker, in the margin beside its block.
+  return <div className="relative">
+    <ChapterFlow slug={slug} index={index} note={note} flowRef={setFlow} className="mx-auto max-w-[72ch]" />
+    <ScrollBookmarkMark flowRef={flow} anchor={mark?.chapter === slug ? mark : null} jump={jump} reducedMotion={reducedMotion} onScreenChange={onMarkOnScreen} />
+  </div>
 }

@@ -28,6 +28,8 @@ import type { ReaderMargins } from './reading-settings'
 import { mergeSourceRanges } from './source-ranges'
 import type { ContentAnchor, PagedPosition, PageGeometry, VisiblePageSource } from './types'
 import { computeGeometry, useBookPages } from './use-book-pages'
+import { PagedBookmark } from '@/features/bookmark/paged-bookmark'
+import type { ReaderBookmark } from '@/features/bookmark/types'
 import type { ReaderBook as ShelfBook, Note } from '@/features/content/types'
 import { cn } from '@/lib/utils'
 
@@ -37,6 +39,8 @@ interface Props {
   initialAnchor?: ContentAnchor | null
   /** Called with the reading position whenever a view has settled or the pages were re-cut. */
   onPositionChange?: (position: PagedPosition) => void
+  /** The bookmark ribbon (RDR-03). Left out (admin preview): no ribbon, nothing else changes. */
+  bookmark?: ReaderBookmark | null
   chapterOffset?: number
   keyboardEnabled?: boolean
   notes: Record<string, Note>
@@ -60,6 +64,7 @@ export function PagedReader({
   onVisibleSourceChange,
   initialAnchor,
   onPositionChange,
+  bookmark,
   chapter,
   onChapterInView,
   typography,
@@ -108,6 +113,8 @@ export function PagedReader({
     initialAnchor?.chapter === chapter ? initialAnchor : chapterStart(chapter),
   )
   const flipRef = useRef<FlipBookHandle>(null)
+  /** A page turn is running: the bookmark ribbon is pulled up until the pages rest. */
+  const [turning, setTurning] = useState(false)
 
   /** The page in front of the reader: left page of a spread, unless the right one opens a chapter. */
   const primaryPage = useCallback(
@@ -178,6 +185,17 @@ export function PagedReader({
     anchorRef.current = chapterStart(chapter)
     flipRef.current?.goTo(viewOfPage(first, spread), 'jump')
   }, [chapter, pages, spread])
+
+  /** Flip to a passage anywhere in the book, page by page (bookmark ribbon). */
+  const goToAnchor = useCallback(
+    (anchor: ContentAnchor) => {
+      const page = anchorToPage(pages, anchor)
+      if (page < 0) return
+      anchorRef.current = anchor
+      flipRef.current?.goTo(viewOfPage(page, spread), 'jump')
+    },
+    [pages, spread],
+  )
 
   // Keyboard: ← → (and PageUp/PageDown, Home/End) anywhere outside form controls and dialogs.
   useEffect(() => {
@@ -283,6 +301,19 @@ export function PagedReader({
     : ''
   const pageLabel = vis.length ? vis.map((p) => p + 1).join('–') : '—'
   const ready = geometry && pages.length > 0
+  const flipBook = ready ? (
+    <FlipBook
+      ref={flipRef}
+      pageCount={pages.length}
+      geometry={geometry}
+      view={Math.min(view, maxView)}
+      onSettle={onSettle}
+      onTurningChange={bookmark ? setTurning : undefined}
+      renderFace={renderFace}
+      reducedMotion={reducedMotion}
+      label={`${book.title}, ${vis.length > 1 ? 'pages' : 'page'} ${pageLabel} of ${pages.length}`}
+    />
+  ) : null
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -294,16 +325,24 @@ export function PagedReader({
         {measurer}
         {ready ? (
           <div className="absolute inset-0 isolate flex items-center justify-center">
-            <FlipBook
-              ref={flipRef}
-              pageCount={pages.length}
-              geometry={geometry}
-              view={Math.min(view, maxView)}
-              onSettle={onSettle}
-              renderFace={renderFace}
-              reducedMotion={reducedMotion}
-              label={`${book.title}, ${vis.length > 1 ? 'pages' : 'page'} ${pageLabel} of ${pages.length}`}
-            />
+            {bookmark ? (
+              // The ribbon is a sibling of the book, in a box of the book's size: the turning
+              // leaves never carry it and the book's pointer handlers never see it.
+              <div className="relative shrink-0">
+                {flipBook}
+                <PagedBookmark
+                  bookmark={bookmark}
+                  pages={pages}
+                  view={Math.min(view, maxView)}
+                  front={frontPage(Math.min(view, maxView))}
+                  geometry={geometry}
+                  turning={turning}
+                  onGo={goToAnchor}
+                />
+              </div>
+            ) : (
+              flipBook
+            )}
           </div>
         ) : (
           <div className="absolute inset-0 flex items-center justify-center text-muted-foreground">

@@ -81,6 +81,11 @@ interface Props {
   geometry: PageGeometry
   view: number
   onSettle: (view: number) => void
+  /**
+   * A page is really being turned (a flip plays, or a hand drags a leaf), then false when
+   * the book rests again. A corner that only lifts under the mouse is not a turn.
+   */
+  onTurningChange?: (turning: boolean) => void
   renderFace: (face: FaceRef, side: Side) => ReactNode
   reducedMotion: boolean
   label: string
@@ -176,7 +181,7 @@ function applyLeaf(r: LeafRefs, f: Flight, p: number) {
   if (!r.spread) r.root.style.opacity = p > 0.55 ? clamp(1 - (p - 0.55) / 0.4, 0, 1).toFixed(3) : '1'
 }
 
-export function FlipBook({ ref, pageCount, geometry, view, onSettle, renderFace, reducedMotion, label }: Props) {
+export function FlipBook({ ref, pageCount, geometry, view, onSettle, onTurningChange, renderFace, reducedMotion, label }: Props) {
   const { spread, pageW, pageH } = geometry
   const spineX = spread ? pageW : 0
   const maxView = lastView(pageCount, spread)
@@ -195,10 +200,19 @@ export function FlipBook({ ref, pageCount, geometry, view, onSettle, renderFace,
   const runSeq = useRef(0)
   const bookRef = useRef<HTMLDivElement>(null)
   const onSettleRef = useRef(onSettle)
+  const onTurningRef = useRef(onTurningChange)
+  const turningRef = useRef(false)
 
   useLayoutEffect(() => {
     onSettleRef.current = onSettle
+    onTurningRef.current = onTurningChange
   })
+
+  const setTurning = useCallback((turning: boolean) => {
+    if (turningRef.current === turning) return
+    turningRef.current = turning
+    onTurningRef.current?.(turning)
+  }, [])
   useLayoutEffect(() => {
     if (!runRef.current) settledRef.current = view
   }, [view])
@@ -212,7 +226,8 @@ export function FlipBook({ ref, pageCount, geometry, view, onSettle, renderFace,
     setRun(null)
     setCounts(countsRef.current)
     onSettleRef.current(end)
-  }, [])
+    setTurning(false)
+  }, [setTurning])
 
   const tick = useCallback((now: number) => {
     const r = runRef.current
@@ -246,8 +261,9 @@ export function FlipBook({ ref, pageCount, geometry, view, onSettle, renderFace,
       setCounts(countsRef.current)
       cancelAnimationFrame(rafRef.current)
       rafRef.current = requestAnimationFrame(tick)
+      if (!flights.some((f) => f.manual)) setTurning(true)
     },
-    [tick],
+    [tick, setTurning],
   )
 
   const goTo = useCallback(
@@ -308,7 +324,8 @@ export function FlipBook({ ref, pageCount, geometry, view, onSettle, renderFace,
     countsRef.current = { started: 0, finished: 0 }
     setRun(null)
     setCounts(countsRef.current)
-  }, [pageW, pageH, spread, pageCount])
+    setTurning(false)
+  }, [pageW, pageH, spread, pageCount, setTurning])
 
   useEffect(() => () => cancelAnimationFrame(rafRef.current), [])
 
@@ -374,6 +391,7 @@ export function FlipBook({ ref, pageCount, geometry, view, onSettle, renderFace,
     f.start = elapsed(r, frameRef.current)
     f.dur = Math.max(160, 620 * Math.abs(to - p) + 120)
     f.manual = undefined
+    if (complete) setTurning(true)
   }
 
   const progressFromPointer = (x: number, g: NonNullable<typeof gesture.current>) => {
@@ -428,6 +446,7 @@ export function FlipBook({ ref, pageCount, geometry, view, onSettle, renderFace,
         return
       }
       g.dragging = true
+      setTurning(true)
     }
     const f = manualFlight()
     if (f?.manual) f.manual.target = progressFromPointer(e.clientX, g)
