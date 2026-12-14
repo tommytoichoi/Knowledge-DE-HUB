@@ -1,4 +1,4 @@
-// Package controller serves the reading progress, bookmark and reading event endpoints.
+// Package controller serves the reading progress, bookmark, reading settings and reading event endpoints.
 package controller
 
 import (
@@ -25,6 +25,8 @@ func (c *ReadingController) RegisterMe(r chi.Router) {
 	r.Get("/books/{slug}/bookmark", c.GetBookmark)
 	r.Put("/books/{slug}/bookmark", c.SaveBookmark)
 	r.Delete("/books/{slug}/bookmark", c.DeleteBookmark)
+	r.Get("/settings", c.GetSettings)
+	r.Put("/settings", c.SaveSettings)
 }
 
 // ListProgress handles GET /api/v1/me/progress.
@@ -96,6 +98,38 @@ func (c *ReadingController) DeleteBookmark(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// GetSettings handles GET /api/v1/me/settings. A learner who never saved settings
+// gets 204 No Content, for the same reason as GetBookmark: it is a normal state,
+// not an error.
+func (c *ReadingController) GetSettings(w http.ResponseWriter, r *http.Request) {
+	out, found, err := c.service.GetSettings(r.Context(), userID(r))
+	if err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	if !found {
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	writePrivate(w, out)
+}
+
+// SaveSettings handles PUT /api/v1/me/settings.
+func (c *ReadingController) SaveSettings(w http.ResponseWriter, r *http.Request) {
+	var in dto.SaveSettingsRequest
+	if err := httpx.ReadJSON(w, r, &in); err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	out, err := c.service.SaveSettings(r.Context(), userID(r), in)
+	if err != nil {
+		httpx.WriteErr(w, r, err)
+		return
+	}
+	writePrivate(w, out)
 }
 
 // RecordEvents handles POST /api/v1/events for guests and learners. The app puts

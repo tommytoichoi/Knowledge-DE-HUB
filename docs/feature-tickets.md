@@ -30,7 +30,7 @@
 - [x] RDR-02 Page-flip animation + sequential TOC jumps
 - [x] RDR-03 Bookmark ribbon — one ribbon per learner per book, stored as a content anchor; Pages and Scroll; validated 2026-12-14
 - [ ] RDR-04 Highlights & notes
-- [ ] RDR-05 Reading settings (themes, fonts)
+- [x] RDR-05 Reading settings (themes, fonts) — saved in the browser at once and on the account for signed-in learners; validated 2026-12-14
 - [x] RDR-06 Reading progress & "continue reading" — saved per book as a content anchor, resume, Continue cards on the shelf and `/me`; validated 2026-12-14
 
 **F3 · Open to the world**

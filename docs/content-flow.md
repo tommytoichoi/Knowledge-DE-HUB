@@ -232,3 +232,32 @@ Việc còn mở: server không đối chiếu `blockId` với block thật củ
 block, reader lùi về block gần nhất phía trước, giống tiến độ đọc; trường hợp này chưa được thử trên
 trình duyệt); bookmark chưa hiện ở kệ sách hay `/me`; ở Scroll, dấu bên lề bị thanh trên cùng che khi
 block bắt đầu phía trên nó.
+
+## Reading settings per account (RDR-05 — 2026-12-14)
+
+Migration `00008` thêm bảng `reading_settings` (một dòng cho mỗi user); code backend nằm chung module
+`internal/modules/reading`, client ở `frontend/src/features/settings`.
+
+| Endpoint | Ý nghĩa |
+|---|---|
+| `GET /api/v1/me/settings` | `200` kèm bộ cài đặt; `204` khi tài khoản chưa từng lưu |
+| `PUT /api/v1/me/settings` | Lưu cả bộ: `{theme, font, fontSize, lineHeight, margins, layout}`; trả bộ đã lưu kèm `updatedAt` |
+
+Chỉ dành cho learner (guest `401`, admin `403`), trả `Cache-Control: private, no-store`.
+
+- **Giá trị hợp lệ** (kiểm ở service và bằng `CHECK` trong database, cùng giới hạn với giao diện):
+  `theme` day/sepia/night/focus · `font` serif/sans/mono · `fontSize` nguyên 14–24 · `lineHeight` 1.4–2.0
+  (giữ hai chữ số thập phân) · `margins` narrow/normal/wide · `layout` pages/scroll. Thiếu field hoặc sai
+  giá trị → `422` kèm tên field; sai kiểu JSON hoặc field lạ → `400`.
+- **Trình duyệt vẫn là nơi áp dụng đầu tiên:** đổi cài đặt là thấy ngay và ghi vào `localStorage`
+  (`dehub.reader.settings`), kể cả khi chưa đăng nhập. Guest và admin không gọi API này.
+- **Khi learner đăng nhập** (và mỗi lần tải app): app hỏi server một lần. Tài khoản đã có cài đặt thì
+  bộ đó thắng và được áp vào trình duyệt này — đây là cách cài đặt "đi theo" sang máy khác. Tài khoản
+  chưa có gì thì nhận bộ mà trình duyệt đang giữ; trình duyệt chỉ có mặc định thì không ghi gì.
+- **Khi đổi cài đặt:** chờ 0,8 giây sau lần đổi cuối rồi mới `PUT` cả bộ, mỗi lúc một request, bộ trùng
+  với server thì không gửi; gửi nốt khi tab bị ẩn/đóng. Lưu lỗi thì bỏ qua, lần đổi sau gửi lại cả bộ.
+- **Hai máy cùng mở:** máy kia nhận thay đổi ở lần tải trang kế tiếp (không đẩy trực tiếp). Lần ghi
+  sau cùng thắng.
+
+Việc còn mở: đăng xuất không xóa cài đặt khỏi trình duyệt, nên người dùng kế tiếp trên cùng trình duyệt
+thấy kiểu đọc đó, và nếu tài khoản của họ chưa có cài đặt thì nhận luôn bộ đó.

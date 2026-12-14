@@ -4,6 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClient } from '@/features/content/query-client'
 import { AuthProvider } from '@/auth/auth-provider'
 import { useAuth } from '@/auth/auth-context'
+import { useSettingsSync } from '@/features/settings/use-settings-sync'
 import { router } from '@/router'
 
 export function App() {
@@ -19,6 +20,8 @@ export function App() {
 /** Gives the router the current session so route guards (beforeLoad) can check roles. */
 function RoutedApp() {
   const auth = useAuth()
+  // Reading settings follow a signed-in learner to this browser (RDR-05).
+  useSettingsSync(auth.user)
 
   // Re-run guards when the session changes (e.g. signing out while on /admin).
   useEffect(() => {

@@ -4,9 +4,10 @@ import { useCallback, useSyncExternalStore } from 'react'
  * Reading settings (RDR-05).
  *
  * One small store shared by every component through `useReadingSettings()`.
- * Persistence goes through `settingsStorage`. Today that is localStorage only; when the
- * backend has `PUT /api/v1/me/settings`, add a remote adapter there (load on sign-in,
- * debounce saves). Components don't need to change.
+ * Persistence goes through `settingsStorage` (localStorage), so a change applies and is
+ * kept at once, signed in or not. For a signed-in learner `features/settings` also keeps
+ * the account in step through `PUT /api/v1/me/settings`: it listens with
+ * `subscribeReadingSettings` and applies the account's set with `applyReadingSettings`.
  */
 
 export type ReaderTheme = 'day' | 'sepia' | 'night' | 'focus'
@@ -122,6 +123,25 @@ export function setReadingSettings(patch: Partial<ReadingSettings>) {
 export function resetReadingSettings() {
   const { layout, theme } = getSnapshot()
   current = { ...defaultSettings(), layout, theme }
+  settingsStorage.save(current)
+  listeners.forEach((l) => l())
+}
+
+/** The settings in use right now, outside React. */
+export const getReadingSettings = (): ReadingSettings => getSnapshot()
+
+/** Called after every change. Returns the function that stops listening. */
+export function subscribeReadingSettings(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
+/** This browser holds settings the reader chose, not just the defaults. */
+export const hasStoredReadingSettings = (): boolean => settingsStorage.load() !== null
+
+/** Replace the whole set, e.g. with the one saved on the learner's account. */
+export function applyReadingSettings(settings: ReadingSettings) {
+  current = sanitizeSettings(settings)
   settingsStorage.save(current)
   listeners.forEach((l) => l())
 }

@@ -102,3 +102,21 @@ WITH target AS (
   WHERE user_id = sqlc.arg(user_id)::uuid AND book_id IN (SELECT id FROM target)
 )
 SELECT t.id AS book_id FROM target t;
+
+-- Reading settings (RDR-05): one row per user.
+
+-- numeric has no direct Go type in pgx, so line_height travels as float8.
+-- name: GetReadingSettings :one
+SELECT theme, font, font_size, line_height::float8 AS line_height, margins, layout, updated_at
+FROM reading_settings
+WHERE user_id = $1;
+
+-- The whole set is written every time: the reader always sends all six values.
+-- name: UpsertReadingSettings :one
+INSERT INTO reading_settings (user_id, theme, font, font_size, line_height, margins, layout)
+VALUES (sqlc.arg(user_id), sqlc.arg(theme), sqlc.arg(font), sqlc.arg(font_size),
+        sqlc.arg(line_height)::float8, sqlc.arg(margins), sqlc.arg(layout))
+ON CONFLICT (user_id) DO UPDATE SET theme = EXCLUDED.theme, font = EXCLUDED.font,
+  font_size = EXCLUDED.font_size, line_height = EXCLUDED.line_height,
+  margins = EXCLUDED.margins, layout = EXCLUDED.layout
+RETURNING theme, font, font_size, line_height::float8 AS line_height, margins, layout, updated_at;

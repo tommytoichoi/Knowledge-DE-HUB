@@ -45,4 +45,10 @@ type ReadingRepository interface {
 	// DeleteBookmark succeeds whether or not a bookmark existed. It returns
 	// apperr.ErrNotFound only when the book itself is not published.
 	DeleteBookmark(ctx context.Context, userID, bookSlug string) error
+
+	// GetSettings returns the learner's saved reading settings. found is false, with
+	// a nil error, when they have never been saved.
+	GetSettings(ctx context.Context, userID string) (settings entity.Settings, found bool, err error)
+	// SaveSettings keeps one row per user and returns what was stored.
+	SaveSettings(ctx context.Context, userID string, settings entity.Settings) (entity.Settings, error)
 }

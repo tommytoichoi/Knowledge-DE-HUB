@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -23,6 +24,18 @@ const (
 	maxBlockIDChars    = 200
 	maxEventsPerBatch  = 50
 	maxSecondsPerEvent = 3600
+
+	// The same limits as the reader UI and the CHECK constraints on reading_settings.
+	minFontSize, maxFontSize     = 14, 24
+	minLineHeight, maxLineHeight = 1.4, 2.0
+)
+
+// The values the reader knows how to draw. Same lists as the CHECK constraints.
+var (
+	readerThemes  = []string{"day", "sepia", "night", "focus"}
+	readerFonts   = []string{"serif", "sans", "mono"}
+	readerMargins = []string{"narrow", "normal", "wide"}
+	readerLayouts = []string{"pages", "scroll"}
 )
 
 // regexp.MustCompile panics on a bad pattern, so a typo is caught the moment the
@@ -162,6 +175,64 @@ func (s *ReadingServiceImpl) DeleteBookmark(ctx context.Context, userID, bookSlu
 		return apperr.ErrNotFound
 	}
 	return s.repo.DeleteBookmark(ctx, userID, bookSlug)
+}
+
+func settingsDTO(e entity.Settings) dto.Settings {
+	return dto.Settings{
+		Theme: e.Theme, Font: e.Font, FontSize: e.FontSize, LineHeight: e.LineHeight,
+		Margins: e.Margins, Layout: e.Layout, UpdatedAt: e.UpdatedAt,
+	}
+}
+
+func (s *ReadingServiceImpl) GetSettings(ctx context.Context, userID string) (dto.Settings, bool, error) {
+	if userID == "" {
+		return dto.Settings{}, false, apperr.ErrUnauthorized
+	}
+	settings, found, err := s.repo.GetSettings(ctx, userID)
+	if err != nil || !found {
+		return dto.Settings{}, false, err
+	}
+	return settingsDTO(settings), true, nil
+}
+
+func (s *ReadingServiceImpl) SaveSettings(ctx context.Context, userID string, in dto.SaveSettingsRequest) (dto.Settings, error) {
+	if userID == "" {
+		return dto.Settings{}, apperr.ErrUnauthorized
+	}
+	v := apperr.NewValidation()
+	// choice reports a value that is not in the allowed list. It is a closure: a
+	// small function defined inside SaveSettings that can use v directly.
+	choice := func(field, value string, allowed []string) {
+		if !slices.Contains(allowed, value) {
+			v.Add(field, "must be one of: "+strings.Join(allowed, ", "))
+		}
+	}
+	choice("theme", in.Theme, readerThemes)
+	choice("font", in.Font, readerFonts)
+	choice("margins", in.Margins, readerMargins)
+	choice("layout", in.Layout, readerLayouts)
+	if in.FontSize == nil || *in.FontSize < minFontSize || *in.FontSize > maxFontSize {
+		v.Add("fontSize", fmt.Sprintf("must be a whole number from %d to %d", minFontSize, maxFontSize))
+	}
+	// A comparison with NaN is always false, so NaN needs its own check. (JSON has
+	// no NaN, but the service must not depend on who calls it.)
+	if in.LineHeight == nil || math.IsNaN(*in.LineHeight) || *in.LineHeight < minLineHeight || *in.LineHeight > maxLineHeight {
+		v.Add("lineHeight", fmt.Sprintf("must be a number from %.1f to %.1f", minLineHeight, maxLineHeight))
+	}
+	if err := v.Err(); err != nil {
+		return dto.Settings{}, err
+	}
+	saved, err := s.repo.SaveSettings(ctx, userID, entity.Settings{
+		Theme: in.Theme, Font: in.Font, FontSize: int32(*in.FontSize),
+		// Keep two decimals, the precision of the numeric(3,2) column, so the value
+		// returned now is the value a later GET returns.
+		LineHeight: math.Round(*in.LineHeight*100) / 100,
+		Margins:    in.Margins, Layout: in.Layout,
+	})
+	if err != nil {
+		return dto.Settings{}, err
+	}
+	return settingsDTO(saved), nil
 }
 
 func (s *ReadingServiceImpl) RecordEvents(ctx context.Context, userID string, in dto.EventBatch) error {

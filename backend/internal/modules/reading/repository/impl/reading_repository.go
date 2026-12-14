@@ -1,10 +1,12 @@
-// Package impl stores reading progress, bookmarks and reading events using sqlc and pgx.
+// Package impl stores reading progress, bookmarks, reading settings and reading events using sqlc and pgx.
 package impl
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/apperr"
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/reading/entity"
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/reading/repository"
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/platform/dbgen"
@@ -106,6 +108,46 @@ func (r *ReadingRepositoryImpl) DeleteBookmark(ctx context.Context, userID, book
 	// with the blank identifier "_".
 	_, err = r.queries.DeleteBookmark(ctx, dbgen.DeleteBookmarkParams{UserID: id, BookSlug: bookSlug})
 	return postgres.WrapError("delete bookmark", err)
+}
+
+func (r *ReadingRepositoryImpl) GetSettings(ctx context.Context, userID string) (entity.Settings, bool, error) {
+	id, err := postgres.UUID(userID)
+	if err != nil {
+		return entity.Settings{}, false, postgres.WrapError("parse user id", err)
+	}
+	row, err := r.queries.GetReadingSettings(ctx, id)
+	err = postgres.WrapError("get reading settings", err)
+	// "No row" is a normal answer here (the learner never changed a setting), so it
+	// becomes found == false and not an error. errors.Is looks through the wrapping
+	// that WrapError added.
+	if errors.Is(err, apperr.ErrNotFound) {
+		return entity.Settings{}, false, nil
+	}
+	if err != nil {
+		return entity.Settings{}, false, err
+	}
+	return entity.Settings{
+		Theme: row.Theme, Font: row.Font, FontSize: row.FontSize, LineHeight: row.LineHeight,
+		Margins: row.Margins, Layout: row.Layout, UpdatedAt: row.UpdatedAt.Time,
+	}, true, nil
+}
+
+func (r *ReadingRepositoryImpl) SaveSettings(ctx context.Context, userID string, settings entity.Settings) (entity.Settings, error) {
+	id, err := postgres.UUID(userID)
+	if err != nil {
+		return entity.Settings{}, postgres.WrapError("parse user id", err)
+	}
+	row, err := r.queries.UpsertReadingSettings(ctx, dbgen.UpsertReadingSettingsParams{
+		UserID: id, Theme: settings.Theme, Font: settings.Font, FontSize: settings.FontSize,
+		LineHeight: settings.LineHeight, Margins: settings.Margins, Layout: settings.Layout,
+	})
+	if err != nil {
+		return entity.Settings{}, postgres.WrapError("save reading settings", err)
+	}
+	return entity.Settings{
+		Theme: row.Theme, Font: row.Font, FontSize: row.FontSize, LineHeight: row.LineHeight,
+		Margins: row.Margins, Layout: row.Layout, UpdatedAt: row.UpdatedAt.Time,
+	}, nil
 }
 
 func (r *ReadingRepositoryImpl) InsertEvents(ctx context.Context, batch entity.EventBatch) error {

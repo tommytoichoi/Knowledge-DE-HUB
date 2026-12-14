@@ -185,7 +185,7 @@ implementation trong module được import pgx/dbgen/Postgres.
 | System | Health controller, service interface + impl, repository contract, entity và DTO; đã nối API | Các chức năng monitoring nghiệp vụ ở BE-16 |
 | Users | Entity/enum, repository và service interface + impl; tạo tài khoản từ CLI, lookup cho Auth | HTTP quản trị user ở BE-15 |
 | Content | Import + published read + admin core CRUD/reorder/status/audit/409; FE quản lý sách/chương | Access fields, cover upload/editor/revisions ở ACC/PLN, CNT-03…CNT-05 |
-| Reading | Tiến độ đọc theo sách (`/me/progress`), bookmark mỗi sách (`/me/books/{slug}/bookmark`) và sự kiện đọc (`/events`): controller, DTO/entity/enum, service + impl, repository + impl; FE lưu/đọc tiếp, ribbon bookmark và gửi sự kiện | Highlight/ghi chú, cài đặt đọc ở RDR-04, RDR-05 |
+| Reading | Tiến độ đọc theo sách (`/me/progress`), bookmark mỗi sách (`/me/books/{slug}/bookmark`), cài đặt đọc theo tài khoản (`/me/settings`) và sự kiện đọc (`/events`): controller, DTO/entity/enum, service + impl, repository + impl; FE lưu/đọc tiếp, ribbon bookmark, đồng bộ cài đặt và gửi sự kiện | Highlight/ghi chú ở RDR-04 |
 | Auth | Controller, DTO/entity/config, service + impl, session repository + impl, cookie, middleware, limiter; FE login thật | Self sign-up/Google login ở ACCT-01…02 |
 | Platform | Hạ tầng và generated code đã chuyển vào thư mục riêng | Thêm theo nhu cầu thực tế |
 

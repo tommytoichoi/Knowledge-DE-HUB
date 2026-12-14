@@ -88,6 +88,40 @@ func (q *Queries) GetBookmark(ctx context.Context, arg GetBookmarkParams) (GetBo
 	return i, err
 }
 
+const getReadingSettings = `-- name: GetReadingSettings :one
+
+SELECT theme, font, font_size, line_height::float8 AS line_height, margins, layout, updated_at
+FROM reading_settings
+WHERE user_id = $1
+`
+
+type GetReadingSettingsRow struct {
+	Theme      string
+	Font       string
+	FontSize   int32
+	LineHeight float64
+	Margins    string
+	Layout     string
+	UpdatedAt  pgtype.Timestamptz
+}
+
+// Reading settings (RDR-05): one row per user.
+// numeric has no direct Go type in pgx, so line_height travels as float8.
+func (q *Queries) GetReadingSettings(ctx context.Context, userID pgtype.UUID) (GetReadingSettingsRow, error) {
+	row := q.db.QueryRow(ctx, getReadingSettings, userID)
+	var i GetReadingSettingsRow
+	err := row.Scan(
+		&i.Theme,
+		&i.Font,
+		&i.FontSize,
+		&i.LineHeight,
+		&i.Margins,
+		&i.Layout,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const insertReadingEvents = `-- name: InsertReadingEvents :exec
 WITH e AS (
   SELECT unnest($3::text[])    AS book_slug,
@@ -302,6 +336,60 @@ func (q *Queries) UpsertReadingProgress(ctx context.Context, arg UpsertReadingPr
 		&i.BlockID,
 		&i.CharOffset,
 		&i.Percent,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const upsertReadingSettings = `-- name: UpsertReadingSettings :one
+INSERT INTO reading_settings (user_id, theme, font, font_size, line_height, margins, layout)
+VALUES ($1, $2, $3, $4,
+        $5::float8, $6, $7)
+ON CONFLICT (user_id) DO UPDATE SET theme = EXCLUDED.theme, font = EXCLUDED.font,
+  font_size = EXCLUDED.font_size, line_height = EXCLUDED.line_height,
+  margins = EXCLUDED.margins, layout = EXCLUDED.layout
+RETURNING theme, font, font_size, line_height::float8 AS line_height, margins, layout, updated_at
+`
+
+type UpsertReadingSettingsParams struct {
+	UserID     pgtype.UUID
+	Theme      string
+	Font       string
+	FontSize   int32
+	LineHeight float64
+	Margins    string
+	Layout     string
+}
+
+type UpsertReadingSettingsRow struct {
+	Theme      string
+	Font       string
+	FontSize   int32
+	LineHeight float64
+	Margins    string
+	Layout     string
+	UpdatedAt  pgtype.Timestamptz
+}
+
+// The whole set is written every time: the reader always sends all six values.
+func (q *Queries) UpsertReadingSettings(ctx context.Context, arg UpsertReadingSettingsParams) (UpsertReadingSettingsRow, error) {
+	row := q.db.QueryRow(ctx, upsertReadingSettings,
+		arg.UserID,
+		arg.Theme,
+		arg.Font,
+		arg.FontSize,
+		arg.LineHeight,
+		arg.Margins,
+		arg.Layout,
+	)
+	var i UpsertReadingSettingsRow
+	err := row.Scan(
+		&i.Theme,
+		&i.Font,
+		&i.FontSize,
+		&i.LineHeight,
+		&i.Margins,
+		&i.Layout,
 		&i.UpdatedAt,
 	)
 	return i, err
