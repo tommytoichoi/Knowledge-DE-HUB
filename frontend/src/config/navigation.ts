@@ -1,4 +1,4 @@
-import { House, LayoutDashboard, Library, type LucideIcon } from 'lucide-react'
+import { ChartColumn, House, LayoutDashboard, Library, type LucideIcon } from 'lucide-react'
 import type { LinkProps } from '@tanstack/react-router'
 
 /**
@@ -18,6 +18,7 @@ export interface NavItem {
 export const ADMIN_NAV: NavItem[] = [
   { label: 'Overview', to: '/admin', icon: LayoutDashboard, exact: true },
   { label: 'Books', to: '/admin/books', icon: Library },
+  { label: 'Insights', to: '/admin/insights', icon: ChartColumn },
 ]
 
 export const USER_NAV: NavItem[] = [

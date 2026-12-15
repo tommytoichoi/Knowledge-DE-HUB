@@ -134,13 +134,26 @@ const adminBookRoute = createRoute({
     'AdminBookPage',
   ),
 })
+const adminInsightsRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: '/insights',
+  component: lazyRouteComponent(
+    () => import('@/pages/admin/admin-insights-page'),
+    'AdminInsightsPage',
+  ),
+})
 
 const routeTree = rootRoute.addChildren([
   shelfRoute,
   bookRoute,
   loginRoute,
   userRoute.addChildren([userHomeRoute]),
-  adminRoute.addChildren([adminHomeRoute, adminBooksRoute, adminBookRoute]),
+  adminRoute.addChildren([
+    adminHomeRoute,
+    adminBooksRoute,
+    adminBookRoute,
+    adminInsightsRoute,
+  ]),
 ])
 
 export const router = createRouter({

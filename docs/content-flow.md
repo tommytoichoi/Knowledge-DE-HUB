@@ -306,3 +306,40 @@ Việc còn mở:
 - Một cụm ngắn lặp lại nhiều lần trong chương có thể được gắn lại lệch một đoạn sau khi chương bị sửa.
 - Ở Scroll mode, nhãn "text changed" chỉ biết cho các chương đã mở trong phiên đó.
 - Chưa thử trên màn hình cảm ứng.
+
+## Insights dashboard (ANA-03, ANA-04 — 2026-12-15)
+
+Admin only. The numbers come from the DuckDB copy of the data (the warehouse), not from PostgreSQL,
+so they are as fresh as the last sync.
+
+| Request | Answer |
+|---|---|
+| `GET /api/v1/admin/insights?from=2026-11-01&to=2026-11-30` | Totals, one row per day, top 10 books, top 10 readers, learners by plan. Both days are included. Without `from` / `to`: the last 30 days. At most 366 days; a bad period is `422` with `from` / `to` field messages. |
+| `POST /api/v1/admin/insights/sync` | Copies new rows from PostgreSQL (the same work as `cmd/sync`) and returns its report. `?mode=full` empties the facts and loads them again. |
+
+- **Days** are calendar days in `ANALYTICS_TIMEZONE`; the answer names the zone in `timeZone`.
+- **`syncedAt`** is when the last sync finished. **`inSync`** is false when a book, chapter or account
+  was deleted after its reading was counted; such rows show as "(deleted book)" / "(deleted account)"
+  until a full sync.
+- The first `GET` on a machine with no warehouse file runs a sync itself. If that has to download
+  DuckDB's postgres extension it can exceed the request timeout: run `cmd/sync` once first.
+- `503` with `Retry-After: 5` means another process held the DuckDB file for more than 8 seconds.
+
+| Number | Definition |
+|---|---|
+| Signed-in readers (`activeReaders`) | Different accounts with at least one reading event in the period (per day in `daily`) |
+| Guest visitors (`guestVisitors`) | Different anonymous browser ids with at least one reading event |
+| Time read (`secondsRead`) | Sum of the seconds reported by reading events, accounts and guests together |
+| Chapters completed (`chaptersCompleted`) | Different (reader, chapter) pairs with a `complete` event; a guest browser counts as a reader |
+| New sign-ups (`newSignups`) | Learner accounts (role `user`) created on that day |
+| Top books | Ordered by seconds read; `readers` counts accounts and guest browsers |
+| Top readers | Accounts only, ordered by seconds read |
+| Plans | Active learner accounts at the time of the last sync, by plan (`none`: no plan); not limited to the period |
+
+Best / worst rated books wait for reviews (RVW-01).
+
+**Page `/admin/insights`**: period presets (7 / 30 / 90 days) and a custom range, five KPI tiles, time
+read per day (line), signed-in readers, chapters completed and sign-ups per day (bars), the two top-10
+tables and learners by plan. Charts are hand-written SVG in `frontend/src/features/insights/`; each has
+a table view, and the arrow keys read it day by day. **Refresh data** calls the sync; **Rebuild** appears
+when `inSync` is false.

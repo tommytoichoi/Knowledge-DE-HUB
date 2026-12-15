@@ -50,8 +50,8 @@
 **F5 · Insights (admin dashboard)**
 - [x] ANA-01 Reading events — `open` / `page` / `complete` batches from guests and learners; validated 2026-12-14
 - [x] ANA-02 Postgres → DuckDB sync (star schema) — `cmd/sync`: `fact_reading` with `dim_user`, `dim_book`, `dim_chapter`, `dim_date`; `fact_review` waits for RVW-01; validated 2026-12-15
-- [ ] ANA-03 Dashboard API
-- [ ] ANA-04 Dashboard UI
+- [x] ANA-03 Dashboard API — `GET /api/v1/admin/insights`, `POST /api/v1/admin/insights/sync`; best / worst rated waits for RVW-01; validated 2026-12-15
+- [x] ANA-04 Dashboard UI — `/admin/insights`, hand-written SVG charts; validated 2026-12-15
 
 **F6 · Practice — run and watch queries** (idea recorded 2026-12-14, not started)
 - [ ] PRC-01 SQL playground in the browser
@@ -391,12 +391,21 @@ works, with real output: [knowledge/duckdb](../knowledge/duckdb/duckdb-basics-an
 - plan distribution, sign-ups and active readers over time.
 
 **Done when** numbers match hand-written SQL checks on a seeded dataset.
+**Built (2026-12-15)** without best / worst rated books (there are no reviews before RVW-01). The
+answer also carries KPI totals, `syncedAt` and `inSync`; `POST /api/v1/admin/insights/sync`
+(`?mode=full` to rebuild) refreshes the DuckDB copy. Contract and metric definitions:
+[content-flow.md](content-flow.md) → Insights dashboard. Why nobody keeps the DuckDB file open:
+[knowledge/duckdb](../knowledge/duckdb/duckdb-basics-and-postgres-sync.md) section 7.
 
 ### ANA-04 · Dashboard UI · M · FE
 `/admin/insights`: KPI tiles, trend charts, top-10 tables, period picker; same bento style. Build the
 charts following the **dataviz** guidance (accessible colours in both themes).
 
 **Done when** an admin can answer "which book is read most this month?" in one glance.
+**Built (2026-12-15)** with no chart library: five KPI tiles, time read per day as a line, three
+small bar charts (signed-in readers, chapters completed, sign-ups), two top-10 tables and learners
+by plan. Every chart has a table view and can be read with the arrow keys; the colours passed the
+dataviz palette validator on the card surface of both themes.
 
 ---
 
