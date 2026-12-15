@@ -1,19 +1,26 @@
-// Package impl keeps the star schema in DuckDB and loads it from PostgreSQL.
+// Package impl keeps the star schema in DuckDB, loads it from PostgreSQL and
+// answers the dashboard questions from it.
 //
-// The SQL here runs inside DuckDB. PostgreSQL is attached under an alias (see
-// platform/duckdb.AttachPostgres), so "<alias>.public.users" is the live table in
-// PostgreSQL and a plain "INSERT INTO ... SELECT ..." copies rows across.
+// The SQL here runs inside DuckDB. For a load, PostgreSQL is attached under an
+// alias (see platform/duckdb.AttachPostgres), so "<alias>.public.users" is the live
+// table in PostgreSQL and a plain "INSERT INTO ... SELECT ..." copies rows across.
 package impl
 
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/apperr"
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/analytics/entity"
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/analytics/repository"
+	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/platform/duckdb"
 )
+
+// sourceAlias is the name PostgreSQL gets inside DuckDB during a load.
+const sourceAlias = "pg"
 
 // A star schema has one central fact table (things that happened, one row per
 // event) and dimension tables around it (the who / what / when that describe an
@@ -92,7 +99,9 @@ type querier interface {
 }
 
 type WarehouseRepositoryImpl struct {
-	db *sql.DB
+	store *duckdb.Store
+	// databaseURL is the PostgreSQL the warehouse is loaded from.
+	databaseURL string
 	// pg is "<alias>.public": where the PostgreSQL tables are seen from DuckDB.
 	pg string
 }
@@ -100,24 +109,41 @@ type WarehouseRepositoryImpl struct {
 // Compile-time check that the struct implements the interface.
 var _ repository.WarehouseRepository = (*WarehouseRepositoryImpl)(nil)
 
-// New takes an open DuckDB database that has PostgreSQL attached as sourceAlias.
-// The alias is written into the SQL text, so it must be a plain identifier chosen
-// by the program, never user input.
-func New(db *sql.DB, sourceAlias string) *WarehouseRepositoryImpl {
-	return &WarehouseRepositoryImpl{db: db, pg: sourceAlias + ".public"}
+// New takes the store that holds the warehouse file and the PostgreSQL URL to copy from.
+func New(store *duckdb.Store, databaseURL string) *WarehouseRepositoryImpl {
+	return &WarehouseRepositoryImpl{store: store, databaseURL: databaseURL, pg: sourceAlias + ".public"}
 }
 
-func (r *WarehouseRepositoryImpl) Prepare(ctx context.Context) error {
-	for _, statement := range schema {
-		if _, err := r.db.ExecContext(ctx, statement); err != nil {
-			return fmt.Errorf("prepare warehouse: %w", err)
+func (r *WarehouseRepositoryImpl) Sync(ctx context.Context, opts repository.LoadOptions) (report entity.SyncReport, err error) {
+	// One visit to the store: the file is open only for the time of this function.
+	err = r.store.Write(ctx, func(db *sql.DB) error {
+		// Tables first: if PostgreSQL cannot be reached, the warehouse still has
+		// its (empty) tables.
+		for _, statement := range schema {
+			if _, err := db.ExecContext(ctx, statement); err != nil {
+				return fmt.Errorf("prepare warehouse: %w", err)
+			}
 		}
-	}
-	return nil
+		if err := duckdb.AttachPostgres(ctx, db, sourceAlias, r.databaseURL); err != nil {
+			return err
+		}
+		report, err = r.load(ctx, db, opts)
+		return err
+	})
+	return report, storeError(err)
 }
 
-func (r *WarehouseRepositoryImpl) Load(ctx context.Context, opts repository.LoadOptions) (report entity.SyncReport, err error) {
-	tx, err := r.db.BeginTx(ctx, nil)
+// storeError turns "another process holds the file" into the error the HTTP
+// layer answers with 503.
+func storeError(err error) error {
+	if errors.Is(err, duckdb.ErrBusy) {
+		return fmt.Errorf("%w: %w", apperr.ErrUnavailable, err)
+	}
+	return err
+}
+
+func (r *WarehouseRepositoryImpl) load(ctx context.Context, db *sql.DB, opts repository.LoadOptions) (report entity.SyncReport, err error) {
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return report, fmt.Errorf("begin warehouse transaction: %w", err)
 	}

@@ -16,14 +16,10 @@ import (
 	"os/signal"
 	"time"
 
-	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/app"
+	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/app/analyticswire"
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/analytics/entity"
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/platform/config"
-	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/platform/duckdb"
 )
-
-// sourceAlias is the name PostgreSQL gets inside DuckDB.
-const sourceAlias = "pg"
 
 func main() {
 	if err := run(); err != nil {
@@ -45,13 +41,8 @@ func run() error {
 	defer cancel()
 
 	cfg := config.Load()
-	warehouse, err := duckdb.Open(ctx, duckdb.Options{Path: cfg.DuckDBPath, ExtensionDir: cfg.DuckDBExtensionDir, TimeZone: cfg.AnalyticsTimeZone})
+	analytics, err := analyticswire.New(analyticswire.Options{DatabaseURL: cfg.DatabaseURL, DuckDBPath: cfg.DuckDBPath, ExtensionDir: cfg.DuckDBExtensionDir, TimeZone: cfg.AnalyticsTimeZone})
 	if err != nil {
-		return err
-	}
-	// Closing writes everything to the file and releases its lock.
-	defer warehouse.Close()
-	if err := duckdb.AttachPostgres(ctx, warehouse, sourceAlias, cfg.DatabaseURL); err != nil {
 		return err
 	}
 
@@ -59,7 +50,7 @@ func run() error {
 	if *full {
 		mode = entity.SyncFull
 	}
-	report, err := app.NewSyncService(warehouse, sourceAlias).Run(ctx, mode)
+	report, err := analytics.Sync.Run(ctx, mode)
 	if err != nil {
 		return err
 	}

@@ -29,17 +29,18 @@ RUN go mod download
 COPY . .
 ARG VERSION=dev
 # CGO_ENABLED=0 -> fully static binaries: nothing from the system is needed to run them.
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/api ./cmd/api \
- && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/migrate ./cmd/migrate \
+RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/migrate ./cmd/migrate \
  && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/admin ./cmd/admin \
  && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/ingest ./cmd/ingest
-# sync uses DuckDB, so it is built with cgo and needs the C/C++ runtime libraries at run time.
-RUN CGO_ENABLED=1 go build -trimpath -ldflags "-s -w" -o /out/sync ./cmd/sync
+# api (dashboard numbers, ANA-03) and sync use DuckDB, so they are built with cgo and
+# need the C/C++ runtime libraries at run time.
+RUN CGO_ENABLED=1 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/api ./cmd/api \
+ && CGO_ENABLED=1 go build -trimpath -ldflags "-s -w" -o /out/sync ./cmd/sync
 # An empty folder for the analytics store; the runtime stage hands it to the non-root user.
 RUN mkdir -p /out/data
 
 # ---------- runtime ----------
-# "cc" = the static image plus glibc and libstdc++, which the cgo-built sync binary loads.
+# "cc" = the static image plus glibc and libstdc++, which the cgo-built binaries load.
 FROM gcr.io/distroless/cc-debian12:nonroot AS runtime
 COPY --from=build /out/api /api
 COPY --from=build /out/migrate /migrate

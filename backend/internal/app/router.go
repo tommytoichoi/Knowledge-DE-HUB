@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
+	analyticscontroller "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/analytics/controller"
 	authcontroller "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/auth/controller"
 	authservice "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/auth/service"
 	contentcontroller "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/content/controller"
@@ -28,6 +29,7 @@ type Deps struct {
 	Content       contentservice.ContentService
 	Reading       readingservice.ReadingService
 	Auth          authservice.AuthService
+	Analytics     *Analytics // optional; nil leaves the insights endpoints out
 	SecureCookies bool
 	Logger        *slog.Logger // optional; defaults to slog.Default()
 }
@@ -96,6 +98,9 @@ func NewRouter(d Deps) http.Handler {
 				admin.Use(authcontroller.LoadSession(d.Auth), authcontroller.RequireAdmin)
 				if d.AdminContent != nil {
 					contentcontroller.NewAdminContentController(d.AdminContent).Register(admin)
+				}
+				if d.Analytics != nil {
+					analyticscontroller.NewInsightsController(d.Analytics.Insights, d.Analytics.Sync).Register(admin)
 				}
 			})
 		}

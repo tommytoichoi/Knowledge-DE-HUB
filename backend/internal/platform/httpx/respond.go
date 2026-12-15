@@ -62,6 +62,9 @@ func WriteErr(w http.ResponseWriter, r *http.Request, err error) {
 		WriteError(w, http.StatusUnauthorized, "unauthorized", "sign in required")
 	case errors.Is(err, apperr.ErrForbidden):
 		WriteError(w, http.StatusForbidden, "forbidden", "not allowed for your role")
+	case errors.Is(err, apperr.ErrUnavailable):
+		w.Header().Set("Retry-After", "5")
+		WriteError(w, http.StatusServiceUnavailable, "unavailable", "busy right now, please try again in a moment")
 	default:
 		// Unknown error: log the details, show the client nothing internal.
 		slog.ErrorContext(r.Context(), "internal error",

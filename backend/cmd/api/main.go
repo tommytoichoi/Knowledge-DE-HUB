@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/app"
+	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/app/analyticswire"
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/platform/config"
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/platform/postgres"
 )
@@ -50,9 +51,14 @@ func run() error {
 	go func() { defer close(cleanupDone); app.RunSessionCleanup(cleanupCtx, auth, slog.Default()) }()
 	defer func() { cancelCleanup(); <-cleanupDone }()
 
+	analytics, err := analyticswire.New(analyticswire.Options{DatabaseURL: cfg.DatabaseURL, DuckDBPath: cfg.DuckDBPath, ExtensionDir: cfg.DuckDBExtensionDir, TimeZone: cfg.AnalyticsTimeZone})
+	if err != nil {
+		return err
+	}
+
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           app.NewRouter(app.Deps{DB: pool, Version: version, Auth: auth, Content: app.NewContentService(pool), Reading: app.NewReadingService(pool), AdminContent: app.NewAdminContentService(pool), SecureCookies: cfg.Env == "prod"}),
+		Handler:           app.NewRouter(app.Deps{DB: pool, Version: version, Auth: auth, Content: app.NewContentService(pool), Reading: app.NewReadingService(pool), AdminContent: app.NewAdminContentService(pool), Analytics: analytics, SecureCookies: cfg.Env == "prod"}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 

@@ -286,10 +286,21 @@ Without this, evening reading in Viet Nam would be counted on the wrong day.
   the Parquet, JSON and ICU extensions built in) plus `libstdc++`.
 - **Docker images changed for it.** Build and dev images moved from Alpine to Debian
   (`golang:1.27-bookworm`); the runtime image moved from distroless `static` to distroless `cc`,
-  which has the C/C++ runtime libraries. Only `/sync` is built with cgo.
-- **Sizes.** The `/sync` binary is 89 MB. `docker images` shows the runtime image at 223 MB; it
-  was 35 MB before.
+  which has the C/C++ runtime libraries. `/sync` and, since the dashboard API, `/api` are built
+  with cgo.
+- **Sizes.** The `/sync` binary is 89 MB. `docker images` showed the runtime image at 35 MB
+  before DuckDB, 223 MB with `/sync`, and 328 MB once `/api` links DuckDB too.
+- **One import is enough to need cgo.** A Go program links every package it imports, directly or
+  through other packages. When the shared wiring package `internal/app` imported DuckDB,
+  `cmd/admin` and `cmd/ingest` (built with `CGO_ENABLED=0`) stopped building, although neither
+  uses DuckDB. The Go tests did not show it, because they run with cgo on; the Docker image
+  build did. The DuckDB wiring now lives in its own package, `internal/app/analyticswire`, and a
+  test runs
+  `go list -deps ./cmd/admin ...` to keep DuckDB out of the pure-Go commands.
 - **The first cgo build is slow**: about 2.5 to 3 minutes here; later builds use the cache.
+- **Linking is slower for good.** Once the API imported DuckDB, its binary grew from 19 MB to
+  111 MB (91 MB with `-ldflags '-s -w'`), and relinking after a code change took 13 to 19 seconds
+  instead of about 3. The gold linker was slower still (33 to 42 seconds).
 - **The postgres extension is not built in.** `INSTALL postgres` downloads it (58 MB on disk) on
   the first run, into a folder named after the DuckDB version (`extensions/v2.0.1/`). The hub
   points `extension_directory` at the `/data` volume so the download happens once.
@@ -303,13 +314,67 @@ Without this, evening reading in Viet Nam would be counted on the wrong day.
 - **An empty source works**: with no users and no events the sync reports zero everywhere and
   `"inSync": true`.
 
+## 7. Two programs, one file: who may open the warehouse
+
+The dashboard API (ANA-03) reads the same file that `cmd/sync` writes. DuckDB is in-process, so
+there is no server to share the file between them: each program opens the file itself, and
+DuckDB puts a **file lock** (khoá file) on it. Tried here with two processes on one file:
+
+| First process has the file open | A second process tries | Result |
+|---|---|---|
+| read-write | read-write | fails: `Could not set lock on file` |
+| read-write | read-only (`?access_mode=read_only`) | fails with the same error |
+| read-only | read-only | works |
+| read-only | read-write | fails |
+
+So an API that kept the file open, even read-only, would stop every sync, and a sync would stop
+every dashboard request.
+
+**What the hub does: nobody keeps the file open.** `duckdb.Store` has two methods, `Read` and
+`Write`. Each one opens the file, runs one function, and closes the file again:
+
+```go
+err := store.Read(ctx, func(db *sql.DB) error {
+    return db.QueryRowContext(ctx, `SELECT count(*) FROM fact_reading`).Scan(&n)
+})
+```
+
+- If the file is locked by another process, the Store tries again every 150 ms for up to
+  8 seconds. After that it gives up, and the API answers `503` with `Retry-After: 5`.
+- Inside one process a mutex (`sync.Mutex`) lets one visit run at a time.
+- `Read` opens the file read-only: a query that tries to change the warehouse fails.
+- If the file does not exist yet, `Read` reports that, and the API runs the first sync itself.
+
+The price is an open and a close on every request. For a dashboard that one admin opens a few
+times a day that is fine. A busy read path would need another design, for example one process
+that owns the file and answers everybody.
+
+The dashboard numbers are plain SQL over the star schema. Time read per book, for example:
+
+```sql
+SELECT b.title, sum(f.seconds) AS seconds_read
+FROM fact_reading f
+JOIN dim_date d USING (date_key)
+LEFT JOIN dim_book b USING (book_id)
+WHERE d.date BETWEEN DATE '2026-11-01' AND DATE '2026-11-30'
+GROUP BY b.title
+ORDER BY seconds_read DESC
+LIMIT 10;
+```
+
+A day without reading still needs a row in a chart. The days come from `generate_series`, not
+from the facts, and the facts are `LEFT JOIN`ed onto them, so an empty day is a row of zeros.
+
+The test seeds a small November with events on both sides of midnight, then compares every
+number with a hand calculation and with the same question asked in PostgreSQL.
+
 ## Not checked
 
 - Speed of DuckDB against PostgreSQL, at any data size.
 - Whether the filter `WHERE e.id > ?` is run by PostgreSQL or by DuckDB after reading the table.
 - Alpine (musl) images.
-- Two processes writing the same DuckDB file. The DuckDB documentation says only one process may
-  open a file for writing; the hub avoids the case and it was not provoked here.
+- How long opening the file takes when the warehouse is large.
+- Linking DuckDB as a shared library (`-tags=duckdb_use_lib`) to shorten builds.
 - The CI workflow with these changes (it was not run).
 
 ## Glossary
@@ -327,15 +392,19 @@ Without this, evening reading in Viet Nam would be counted on the wrong day.
 | watermark | mốc đã nạp tới |
 | lookback | đọc lùi lại một đoạn |
 | idempotent | chạy lại nhiều lần kết quả không đổi |
+| file lock | khoá file: chỉ chương trình đang giữ khoá được dùng file |
+| mutex | khoá trong một chương trình, mỗi lúc một luồng được chạy |
 
 ## Where the code is
 
 | What | File |
 |---|---|
-| Open DuckDB, attach PostgreSQL | `backend/internal/platform/duckdb/duckdb.go` |
+| Open DuckDB, attach PostgreSQL, `Store` (open, use, close) | `backend/internal/platform/duckdb/duckdb.go` |
 | Star schema and load SQL | `backend/internal/modules/analytics/repository/impl/warehouse_repository.go` |
 | Command | `backend/cmd/sync/main.go` |
-| Test | `backend/internal/app/analytics_sync_test.go` |
+| Wiring (the only package that pulls in DuckDB) | `backend/internal/app/analyticswire/analyticswire.go` |
+| Dashboard SQL | `backend/internal/modules/analytics/repository/impl/insights.go` |
+| Tests | `backend/internal/app/analytics_sync_test.go`, `backend/internal/app/insights_test.go` |
 
 ## Ideas for chapters
 
@@ -343,4 +412,5 @@ Without this, evening reading in Viet Nam would be counted on the wrong day.
 2. *Row store and column store*: the `EXPLAIN` in section 2, plus a measurement on a large table.
 3. *Your first star schema*: section 4, built step by step from `reading_events`.
 4. *Incremental loads that are safe to re-run*: watermark, lookback, `INSERT OR IGNORE`.
+5. *One file, two programs*: the lock table in section 7 and the open, use, close pattern.
 5. *Time zones in reports*: the 18:30 UTC example.

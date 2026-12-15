@@ -6,12 +6,15 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/app"
+	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/app/analyticswire"
 	authdto "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/auth/dto"
 	contentdto "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/content/dto"
 	readingdto "github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/reading/dto"
@@ -58,8 +61,14 @@ func newReadingFixture(t *testing.T) *readingFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The analytics store is a file in a folder that the test framework removes.
+	// Nothing opens it unless a test calls the insights endpoints.
+	analytics, err := analyticswire.New(analyticswire.Options{DatabaseURL: pool.Config().ConnString(), DuckDBPath: filepath.Join(t.TempDir(), "warehouse.duckdb"), ExtensionDir: os.Getenv("DUCKDB_EXTENSION_DIR"), TimeZone: "Asia/Ho_Chi_Minh"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	f := &readingFixture{t: t, pool: pool}
-	f.router = app.NewRouter(app.Deps{DB: pool, Auth: auth, Content: app.NewContentService(pool), AdminContent: app.NewAdminContentService(pool), Reading: app.NewReadingService(pool)})
+	f.router = app.NewRouter(app.Deps{DB: pool, Auth: auth, Content: app.NewContentService(pool), AdminContent: app.NewAdminContentService(pool), Reading: app.NewReadingService(pool), Analytics: analytics})
 	login := func(name string) *http.Cookie {
 		w := authRequest(t, f.router, "POST", "/api/v1/auth/login", authdto.LoginRequest{Email: name + "@example.com", Password: "fixture-password"}, nil, nil)
 		if w.Code != 200 {

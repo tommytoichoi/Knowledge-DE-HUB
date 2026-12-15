@@ -173,13 +173,23 @@ This keeps them isolated from the migration tests that drop tables/extensions.
 
 ## Known constraints
 
-- **DuckDB allows only one read-write process per database file.** Only the API process
-  (or the sync job, never both at once) opens it for writing.
+- **DuckDB locks its file per process.** A process that has the file open for writing blocks
+  every other process, readers included, and a reader blocks a writer. So nobody keeps the
+  file open: the API and `cmd/sync` open it, do one piece of work and close it
+  (`platform/duckdb.Store`), waiting up to 8 seconds for the other side. A longer wait is
+  answered with `503` and `Retry-After`.
 - **The Go DuckDB driver needs cgo** (a C compiler). On Windows, develop the DuckDB parts
   in WSL or Docker, or install MinGW-w64 gcc. Since ANA-02 the Docker images are Debian-based
   (`golang:1.27-bookworm`; runtime distroless `cc`) because the driver links DuckDB's prebuilt
-  static library and `libstdc++`. Only `cmd/sync` is built with cgo today. The runtime image
-  grew from 35 MB to 223 MB (the `/sync` binary alone is 89 MB).
+  static library and `libstdc++`. Since ANA-03 the API reads DuckDB too, so `/api` and `/sync`
+  are both built with cgo (`migrate`, `admin` and `ingest` are not). Measured costs: the API
+  binary grew from 19 MB to 111 MB (91 MB stripped), and a hot-reload relink in the dev
+  container takes 13–19 s instead of about 3 s. The runtime image was 35 MB before DuckDB and
+  223 MB with only `/sync` on cgo; it is 328 MB now. Linking DuckDB as a shared library
+  (`-tags=duckdb_use_lib`) might shorten the relink; it was not tried.
+- **Only `internal/app/analyticswire` may pull DuckDB into a program.** `cmd/migrate`, `cmd/admin`
+  and `cmd/ingest` are built with `CGO_ENABLED=0`; one import of DuckDB anywhere below them
+  breaks the image build. `internal/architecture/cgo_test.go` checks it with `go list -deps`.
 - **The sync downloads DuckDB's postgres extension on its first run** (58 MB) from DuckDB's
   extension server into `DUCKDB_EXTENSION_DIR` (the `/data` volume in Docker). A host without
   internet access cannot run the first sync.

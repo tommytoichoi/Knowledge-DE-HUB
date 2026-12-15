@@ -17,6 +17,8 @@ var (
 	ErrConflict     = errors.New("conflict")
 	ErrUnauthorized = errors.New("unauthorized")
 	ErrForbidden    = errors.New("forbidden")
+	// ErrUnavailable: a dependency is busy right now; the same request can succeed a moment later.
+	ErrUnavailable = errors.New("temporarily unavailable")
 )
 
 // ValidationError lists invalid input fields, e.g. {"slug": "must be lowercase-kebab"}.

@@ -32,10 +32,7 @@ func (s *SyncServiceImpl) Run(ctx context.Context, mode entity.SyncMode) (entity
 		return entity.SyncReport{}, fmt.Errorf("unknown sync mode %q", mode)
 	}
 	started := time.Now()
-	if err := s.warehouse.Prepare(ctx); err != nil {
-		return entity.SyncReport{}, err
-	}
-	report, err := s.warehouse.Load(ctx, repository.LoadOptions{Mode: mode, Lookback: eventLookback})
+	report, err := s.warehouse.Sync(ctx, repository.LoadOptions{Mode: mode, Lookback: eventLookback})
 	if err != nil {
 		return entity.SyncReport{}, err
 	}

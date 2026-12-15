@@ -3,12 +3,13 @@ package app_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/app"
+	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/app/analyticswire"
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/modules/analytics/entity"
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/platform/duckdb"
 	"github.com/tommytoichoi/Knowledge-DE-HUB/backend/internal/testutil"
@@ -18,6 +19,9 @@ import (
 // PostgreSQL database and a real DuckDB file. The subtests share both and run in
 // order. The first run downloads DuckDB's postgres extension unless
 // DUCKDB_EXTENSION_DIR points at a folder that already has it.
+//
+// The sync opens the DuckDB file, works and closes it again, so the checks below
+// open it themselves (through their own Store) between the runs.
 func TestWarehouseSync(t *testing.T) {
 	pool := testutil.Postgres(t)
 	ctx := context.Background()
@@ -49,22 +53,12 @@ func TestWarehouseSync(t *testing.T) {
 	addEvents("", "one-a", [3]any{"open", 0, "2026-12-12 03:00:00+00"})
 
 	path := filepath.Join(t.TempDir(), "warehouse.duckdb")
-	open := func() *sql.DB {
-		t.Helper()
-		db, err := duckdb.Open(ctx, duckdb.Options{Path: path, ExtensionDir: os.Getenv("DUCKDB_EXTENSION_DIR"), TimeZone: "Asia/Ho_Chi_Minh"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return db
-	}
-	warehouse := open()
-	// Cleanups run last-in-first-out: this one runs before the test database is
-	// dropped, which would fail while DuckDB still holds a connection to it.
-	t.Cleanup(func() { _ = warehouse.Close() })
-	if err := duckdb.AttachPostgres(ctx, warehouse, "pg", pool.Config().ConnString()); err != nil {
+	analytics, err := analyticswire.New(analyticswire.Options{DatabaseURL: pool.Config().ConnString(), DuckDBPath: path, ExtensionDir: os.Getenv("DUCKDB_EXTENSION_DIR"), TimeZone: "Asia/Ho_Chi_Minh"})
+	if err != nil {
 		t.Fatal(err)
 	}
-	sync := app.NewSyncService(warehouse, "pg")
+	sync := analytics.Sync
+	warehouse := duckdb.NewStore(duckdb.Options{Path: path, TimeZone: "Asia/Ho_Chi_Minh"})
 	run := func(mode entity.SyncMode) entity.SyncReport {
 		t.Helper()
 		report, err := sync.Run(ctx, mode)
@@ -77,7 +71,8 @@ func TestWarehouseSync(t *testing.T) {
 	one := func(query string, args ...any) int64 {
 		t.Helper()
 		var n int64
-		if err := warehouse.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
+		err := warehouse.Read(ctx, func(db *sql.DB) error { return db.QueryRowContext(ctx, query, args...).Scan(&n) })
+		if err != nil {
 			t.Fatalf("%s: %v", query, err)
 		}
 		return n
@@ -89,6 +84,13 @@ func TestWarehouseSync(t *testing.T) {
 		}
 		return out
 	}
+
+	t.Run("before the first run there is no warehouse file", func(t *testing.T) {
+		err := warehouse.Read(ctx, func(*sql.DB) error { return nil })
+		if !errors.Is(err, duckdb.ErrNoFile) {
+			t.Fatalf("got %v, want ErrNoFile", err)
+		}
+	})
 
 	t.Run("the first run copies everything and the counts match", func(t *testing.T) {
 		before := time.Now().Add(-time.Minute)
@@ -138,12 +140,14 @@ func TestWarehouseSync(t *testing.T) {
 		// A star-schema question: minutes read per book and reader, names from the dimensions.
 		var title, name string
 		var seconds int64
-		err := warehouse.QueryRowContext(ctx, `
-			SELECT b.title, u.name, sum(f.seconds)
-			FROM fact_reading f
-			JOIN dim_book b ON b.book_id = f.book_id
-			JOIN dim_user u ON u.user_id = f.user_id
-			GROUP BY b.title, u.name ORDER BY sum(f.seconds) DESC LIMIT 1`).Scan(&title, &name, &seconds)
+		err := warehouse.Read(ctx, func(db *sql.DB) error {
+			return db.QueryRowContext(ctx, `
+				SELECT b.title, u.name, sum(f.seconds)
+				FROM fact_reading f
+				JOIN dim_book b ON b.book_id = f.book_id
+				JOIN dim_user u ON u.user_id = f.user_id
+				GROUP BY b.title, u.name ORDER BY sum(f.seconds) DESC LIMIT 1`).Scan(&title, &name, &seconds)
+		})
 		if err != nil || title != "Book One" || name != "Ann" || seconds != 40 {
 			t.Fatalf("top reader: %q %q %d (%v)", title, name, seconds, err)
 		}
@@ -172,7 +176,11 @@ func TestWarehouseSync(t *testing.T) {
 	t.Run("an event below the watermark is still picked up", func(t *testing.T) {
 		// Simulate an event that was committed late: its id is lower than ids that
 		// were already copied. Removing it from the warehouse gives the same state.
-		if _, err := warehouse.ExecContext(ctx, `DELETE FROM fact_reading WHERE event_id = (SELECT min(event_id) FROM fact_reading)`); err != nil {
+		err := warehouse.Write(ctx, func(db *sql.DB) error {
+			_, err := db.ExecContext(ctx, `DELETE FROM fact_reading WHERE event_id = (SELECT min(event_id) FROM fact_reading)`)
+			return err
+		})
+		if err != nil {
 			t.Fatal(err)
 		}
 		report := run(entity.SyncIncremental)
@@ -219,18 +227,16 @@ func TestWarehouseSync(t *testing.T) {
 		}
 	})
 
-	t.Run("the data is in the file after closing", func(t *testing.T) {
-		if err := warehouse.Close(); err != nil {
-			t.Fatal(err)
+	t.Run("the warehouse cannot be changed through a read", func(t *testing.T) {
+		err := warehouse.Read(ctx, func(db *sql.DB) error {
+			_, err := db.ExecContext(ctx, `DELETE FROM fact_reading`)
+			return err
+		})
+		if err == nil {
+			t.Fatal("a read-only visit deleted rows")
 		}
-		reopened := open()
-		defer reopened.Close()
-		var facts, runs int64
-		if err := reopened.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM fact_reading), (SELECT count(*) FROM sync_runs)`).Scan(&facts, &runs); err != nil {
-			t.Fatal(err)
-		}
-		if facts != 4 || runs != 7 {
-			t.Fatalf("after reopening: %d facts, %d runs; want 4 and 7", facts, runs)
+		if facts, runs := one(`SELECT count(*) FROM fact_reading`), one(`SELECT count(*) FROM sync_runs`); facts != 4 || runs != 7 {
+			t.Fatalf("%d facts, %d runs; want 4 and 7", facts, runs)
 		}
 	})
 }
